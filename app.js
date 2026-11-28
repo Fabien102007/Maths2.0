@@ -838,9 +838,42 @@ function initManimLibrary(){
  if(!$("#manimVideo")?.dataset.initialized){selectManimAnimation("euler");if($("#manimVideo"))$("#manimVideo").dataset.initialized="1"}
 }
 function renderProgressOnHome(){renderDashboard()}
+
+const MATHEVO_THEMES={
+ default:"radial-gradient(ellipse at 70% -15%,#1a2850 0,transparent 42%),#0b1020",
+ ocean:"linear-gradient(135deg,#071b2d 0%,#123d50 48%,#10182c 100%)",
+ violet:"linear-gradient(135deg,#21143b 0%,#39245b 48%,#101426 100%)",
+ forest:"linear-gradient(135deg,#102b27 0%,#1c453c 48%,#101b28 100%)",
+ sunset:"linear-gradient(135deg,#38202e 0%,#563342 48%,#171a30 100%)",
+ slate:"linear-gradient(135deg,#222b3b 0%,#303d50 48%,#151d2b 100%)"
+};
+function applyMathevoTheme(value){
+ const background=MATHEVO_THEMES[value]||value;
+ document.body.style.background=background;
+ localStorage.setItem("mathevo_background_v1",value);
+ $(".theme-swatch").forEach(button=>button.classList.toggle("active",button.dataset.theme===value));
+}
+function initThemePicker(){
+ const saved=localStorage.getItem("mathevo_background_v1")||"default";
+ applyMathevoTheme(saved);
+ const modal=$("#themeModal");
+ $("#themeOpen").onclick=()=>{modal.hidden=false;};
+ $("#themeClose").onclick=()=>{modal.hidden=true;};
+ modal.addEventListener("click",event=>{if(event.target===modal)modal.hidden=true;});
+ document.addEventListener("keydown",event=>{if(event.key==="Escape")modal.hidden=true;});
+ $(".theme-swatch").forEach(button=>button.onclick=()=>applyMathevoTheme(button.dataset.theme));
+ $("#applyCustomTheme").onclick=()=>{
+  const first=$("#themeColor1").value,second=$("#themeColor2").value;
+  const gradient="linear-gradient(135deg,"+first+" 0%, "+second+" 100%)";
+  applyMathevoTheme(gradient);
+  $(".theme-swatch").forEach(button=>button.classList.remove("active"));
+ };
+ $("#themeReset").onclick=()=>applyMathevoTheme("default");
+}
 function init(){
   if(window.__maths20InitDone)return;
   window.__maths20InitDone=true;
+ initThemePicker();
  $$("[data-view]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.view)));$$("[data-go]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.go)));
  $("#mobileMenu").onclick=()=>{const opening=!$("#sidebar").classList.contains("open");if(opening){$("#sidebar").classList.add("open");$("#sidebarBackdrop").classList.add("visible");document.body.classList.add("sidebar-open");}else closeMobileSidebar();};
  $("#sidebarBackdrop").onclick=closeMobileSidebar;
