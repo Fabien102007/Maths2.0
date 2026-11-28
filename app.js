@@ -851,7 +851,7 @@ function applyMathevoTheme(value){
  const background=MATHEVO_THEMES[value]||value;
  document.body.style.background=background;
  localStorage.setItem("mathevo_background_v1",value);
- $(".theme-swatch").forEach(button=>button.classList.toggle("active",button.dataset.theme===value));
+ $$(".theme-swatch").forEach(button=>button.classList.toggle("active",button.dataset.theme===value));
 }
 function initThemePicker(){
  const saved=localStorage.getItem("mathevo_background_v1")||"default";
@@ -861,12 +861,12 @@ function initThemePicker(){
  $("#themeClose").onclick=()=>{modal.hidden=true;};
  modal.addEventListener("click",event=>{if(event.target===modal)modal.hidden=true;});
  document.addEventListener("keydown",event=>{if(event.key==="Escape")modal.hidden=true;});
- $(".theme-swatch").forEach(button=>button.onclick=()=>applyMathevoTheme(button.dataset.theme));
+ $$(".theme-swatch").forEach(button=>button.onclick=()=>applyMathevoTheme(button.dataset.theme));
  $("#applyCustomTheme").onclick=()=>{
   const first=$("#themeColor1").value,second=$("#themeColor2").value;
   const gradient="linear-gradient(135deg,"+first+" 0%, "+second+" 100%)";
   applyMathevoTheme(gradient);
-  $(".theme-swatch").forEach(button=>button.classList.remove("active"));
+  $$(".theme-swatch").forEach(button=>button.classList.remove("active"));
  };
  $("#themeReset").onclick=()=>applyMathevoTheme("default");
 }
