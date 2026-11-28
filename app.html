@@ -62,7 +62,7 @@ window.__mathJaxReady = new Promise(resolve => {
     <header class="topbar">
       <button class="mobile-menu" id="mobileMenu">☰</button>
       <div class="breadcrumb"><span>MathEvo</span><i>/</i><b id="crumb">Vue d'ensemble</b></div>
-      <div class="top-actions"><button class="account-button" id="accountOpen" type="button">Mon compte</button><span class="streak">✦ <b id="streak">0</b> jour</span><button class="icon-btn" id="exportData" title="Exporter une sauvegarde">⇩</button><label class="icon-btn import-label" for="importData" title="Importer une sauvegarde">⇧</label><input type="file" id="importData" accept="application/json,.json" hidden><button class="icon-btn" id="resetData" title="Réinitialiser la progression">↺</button></div>
+      <div class="top-actions"><button class="icon-btn" id="themeOpen" type="button" title="Personnaliser le fond" aria-label="Personnaliser le fond">◐ Fond</button><button class="account-button" id="accountOpen" type="button">Mon compte</button><span class="streak">✦ <b id="streak">0</b> jour</span><button class="icon-btn" id="exportData" title="Exporter une sauvegarde">⇩</button><label class="icon-btn import-label" for="importData" title="Importer une sauvegarde">⇧</label><input type="file" id="importData" accept="application/json,.json" hidden><button class="icon-btn" id="resetData" title="Réinitialiser la progression">↺</button></div>
     </header>
 
     <section class="view active" id="view-home">
@@ -316,5 +316,22 @@ window.__mathJaxReady = new Promise(resolve => {
   <script defer src="app.js?v=20261125-visuallibrary1"></script>
   <script defer src="account.js?v=20261124-premiumgate1"></script>
   <script defer src="diagonalisation.js?v=20261125-visual1"></script>
+
+<div class="theme-modal-backdrop" id="themeModal" hidden>
+  <section class="theme-modal" role="dialog" aria-modal="true" aria-labelledby="themeTitle">
+    <div class="theme-modal-head"><div><div class="eyebrow">PERSONNALISATION</div><h2 id="themeTitle">Fond de MathEvo</h2><p>Choisis une ambiance ou crée ton propre dégradé.</p></div><button type="button" class="theme-close" id="themeClose" aria-label="Fermer">×</button></div>
+    <div class="theme-presets" id="themePresets">
+      <button type="button" class="theme-swatch active" data-theme="default"><span style="background:radial-gradient(ellipse at 70% 0%,#1a2850,#0b1020 70%)"></span><b>Nuit</b></button>
+      <button type="button" class="theme-swatch" data-theme="ocean"><span style="background:linear-gradient(135deg,#071b2d,#123d50,#10182c)"></span><b>Océan</b></button>
+      <button type="button" class="theme-swatch" data-theme="violet"><span style="background:linear-gradient(135deg,#21143b,#39245b,#101426)"></span><b>Violet</b></button>
+      <button type="button" class="theme-swatch" data-theme="forest"><span style="background:linear-gradient(135deg,#102b27,#1c453c,#101b28)"></span><b>Forêt</b></button>
+      <button type="button" class="theme-swatch" data-theme="sunset"><span style="background:linear-gradient(135deg,#38202e,#563342,#171a30)"></span><b>Crépuscule</b></button>
+      <button type="button" class="theme-swatch" data-theme="slate"><span style="background:linear-gradient(135deg,#222b3b,#303d50,#151d2b)"></span><b>Ardoise</b></button>
+    </div>
+    <div class="theme-custom"><label for="themeColor1">Couleur 1</label><input id="themeColor1" type="color" value="#14213d"><label for="themeColor2">Couleur 2</label><input id="themeColor2" type="color" value="#0b1020"><button type="button" class="btn primary" id="applyCustomTheme">Appliquer le dégradé</button></div>
+    <button type="button" class="theme-reset" id="themeReset">Réinitialiser le fond</button>
+  </section>
+</div>
+
 </body>
 </html>
