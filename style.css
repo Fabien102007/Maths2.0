@@ -679,3 +679,42 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .theme-custom .btn{margin-left:auto}
 .theme-reset{margin-top:16px;border:0;background:transparent;color:#aab6ce;font-size:12px;text-decoration:underline;padding:5px}
 @media(max-width:600px){.theme-modal{padding:19px}.theme-presets{gap:8px}.theme-swatch{padding:6px}.theme-custom .btn{width:100%;margin:5px 0 0}}
+
+
+/* Correctif tablette — les niveaux d'exercices restent entièrement visibles. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .main { padding-left: 20px; padding-right: 20px; }
+  #exerciseTopicList { max-height: none; overflow: visible; }
+  #exerciseTopicList .exercise-level-card {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 5px;
+    min-height: 0;
+    padding: 15px;
+  }
+  #exerciseTopicList .exercise-level-card .course-theme-symbol {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
+  }
+  #exerciseTopicList .exercise-level-card > span:not(.course-theme-symbol) {
+    grid-column: 2;
+    min-width: 0;
+  }
+  #exerciseTopicList .exercise-level-card i {
+    grid-column: 2;
+    margin: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 10px;
+    line-height: 1.4;
+  }
+}
+@media (min-width: 761px) and (max-width: 900px) {
+  .main { padding-left: 16px; padding-right: 16px; }
+  #exerciseTopicList .exercise-level-intro { align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+}
