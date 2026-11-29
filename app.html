@@ -8,7 +8,7 @@
   <title>MathEvo — Maîtriser les mathématiques</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=20261125-visuallibrary1">
+  <link rel="stylesheet" href="style.css?v=20261129-tablet-exercises1">
   <script>window.MATHS4_AI_ENDPOINT="https://shiny-credit-68ac.freitasaguiarfabien.workers.dev/api/tutor";</script>
   <script>
 window.MathJax = {
@@ -313,7 +313,7 @@ window.__mathJaxReady = new Promise(resolve => {
   <script defer src="config.js?v=20261120-supabase-config1"></script>
   <script defer src="data.js?v=20261121-quality18"></script>
   <script defer src="curriculum.js?v=20261124-complexproof1"></script>
-  <script defer src="app.js?v=20261128-themefix1"></script>
+  <script defer src="app.js?v=20261129-themefix1"></script>
   <script defer src="account.js?v=20261124-premiumgate1"></script>
   <script defer src="diagonalisation.js?v=20261125-visual1"></script>
 
@@ -331,10 +331,10 @@ window.__mathJaxReady = new Promise(resolve => {
     <div class="theme-custom-editor">
       <div class="theme-field"><label for="themeMode">Type de fond</label><select id="themeMode"><option value="linear">Dégradé linéaire</option><option value="radial">Dégradé radial</option><option value="solid">Couleur unie</option></select></div>
       <div class="theme-colors">
-        <div class="theme-field"><label for="themeColor1">Couleur 1</label><div class="theme-color-control"><input id="themeColor1" type="color" value="#14213d"><input id="themeHex1" type="text" value="#14213D" maxlength="7" spellcheck="false" aria-label="Code hexadécimal couleur 1"></div></div>
-        <div class="theme-field"><label for="themeColor2">Couleur 2</label><div class="theme-color-control"><input id="themeColor2" type="color" value="#0b1020"><input id="themeHex2" type="text" value="#0B1020" maxlength="7" spellcheck="false" aria-label="Code hexadécimal couleur 2"></div></div>
-        <div class="theme-field" id="themeColor3Field"><label for="themeColor3">Couleur 3</label><div class="theme-color-control"><input id="themeColor3" type="color" value="#312e81"><input id="themeHex3" type="text" value="#312E81" maxlength="7" spellcheck="false" aria-label="Code hexadécimal couleur 3"></div></div>
-        <div class="theme-field" id="themeColor4Field"><label for="themeColor4">Couleur 4</label><div class="theme-color-control"><input id="themeColor4" type="color" value="#0b1020"><input id="themeHex4" type="text" value="#0B1020" maxlength="7" spellcheck="false" aria-label="Code hexadécimal couleur 4"></div></div>
+        <div class="theme-field"><label for="themeColor1">Couleur 1</label><div class="theme-color-control"><input id="themeColor1" type="color" value="#14213d"></div></div>
+        <div class="theme-field"><label for="themeColor2">Couleur 2</label><div class="theme-color-control"><input id="themeColor2" type="color" value="#0b1020"></div></div>
+        <div class="theme-field" id="themeColor3Field"><label for="themeColor3">Couleur 3</label><div class="theme-color-control"><input id="themeColor3" type="color" value="#312e81"></div></div>
+        <div class="theme-field" id="themeColor4Field"><label for="themeColor4">Couleur 4</label><div class="theme-color-control"><input id="themeColor4" type="color" value="#0b1020"></div></div>
       </div>
       <div class="theme-field"><label for="themeAngle">Orientation du dégradé</label><select id="themeAngle"><option value="135">Diagonal · 135°</option><option value="90">Horizontal · 90°</option><option value="180">Vertical · 180°</option><option value="45">Diagonal · 45°</option></select></div>
       <div class="theme-live-preview" id="themeLivePreview" aria-label="Aperçu du fond personnalisé"></div>
@@ -379,7 +379,6 @@ window.__mathJaxReady = new Promise(resolve => {
  };
  const key='mathevo_background_theme_v2';
  const colorIds=[1,2,3,4];
- const validHex=v=>/^#[0-9a-fA-F]{6}$/.test(v);
  function colors(){return colorIds.map(i=>$( 'themeColor'+i).value)}
  function currentGradient(){
   const c=colors(),mode=$('themeMode').value,angle=$('themeAngle').value;
@@ -403,15 +402,7 @@ window.__mathJaxReady = new Promise(resolve => {
  document.querySelectorAll('.theme-swatch').forEach(btn=>btn.addEventListener('click',()=>{
   const value=presets[btn.dataset.theme];if(value)setTheme(value,btn.dataset.theme);
  }));
- colorIds.forEach(i=>{
-  const picker=$('themeColor'+i),hex=$('themeHex'+i);
-  picker.addEventListener('input',()=>{hex.value=picker.value.toUpperCase();preview()});
-  hex.addEventListener('change',()=>{
-   const value=hex.value.trim();
-   if(validHex(value)){picker.value=value;hex.value=value.toUpperCase();preview()}
-   else{hex.value=picker.value.toUpperCase();hex.setAttribute('aria-invalid','true')}
-  });
- });
+ colorIds.forEach(i=>$('themeColor'+i).addEventListener('input',preview));
  ['themeMode','themeAngle'].forEach(id=>$(id).addEventListener('change',()=>{
   const solid=$('themeMode').value==='solid';
   $('themeColor2').closest('.theme-field').hidden=solid;
@@ -420,8 +411,6 @@ window.__mathJaxReady = new Promise(resolve => {
   preview();
  }));
  $('applyCustomTheme').addEventListener('click',()=>{
-  const hexInputs=colorIds.map(i=>$('themeHex'+i).value.trim());
-  if(!hexInputs.every(validHex)){alert('Vérifie les codes couleur : format attendu #RRGGBB.');return}
   setTheme(currentGradient(),'custom');closeModal();
  });
  $('themeReset').addEventListener('click',()=>{setTheme(presets.default,'default');closeModal()});
