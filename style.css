@@ -745,3 +745,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .exam-answer-label{margin-top:20px}
 .intelligent-exam-panel>p{font-size:11px;line-height:1.7}
 @media(max-width:650px){.diagnostic-panel,.intelligent-exam-panel{padding:15px}.diagnostic-intro,.diagnostic-summary{align-items:flex-start;flex-direction:column}.diagnostic-gauges{grid-template-columns:1fr}.exam-controls{grid-template-columns:1fr}}
+
+.adaptive-recommendation{margin:12px 0;padding:11px 13px;border-left:3px solid #8e85e8;border-radius:0 9px 9px 0;background:#242342;color:#c7c3ed;font-size:11px;line-height:1.6}
+.adaptive-recommendation b{color:#fff}
+.adaptive-warning{margin:13px 0;padding:12px 14px;border:1px solid #80613d;border-radius:10px;background:#332a20;color:#f0d2a4;font-size:11px;line-height:1.65}
