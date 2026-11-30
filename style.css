@@ -648,6 +648,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
 /* MathEvo — correction des automatismes : conteneur centré et contenu contenu dans la carte. */
 #view-review #reviewCard{min-width:0;max-width:100%;overflow:hidden}
+#view-review #reviewCard .review-auto-solution[hidden]{display:none!important}
 #view-review #reviewCard .review-auto-solution{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;margin:16px auto 14px;padding:0!important;overflow:hidden}
 #view-review #reviewCard .review-auto-solution .solution-heading{width:100%;box-sizing:border-box}
 #view-review #reviewCard .review-auto-solution .solution-content{width:100%;max-width:100%;min-width:0;box-sizing:border-box;padding:16px clamp(12px,3vw,20px) 8px;overflow-wrap:anywhere;word-break:normal;text-align:left}
