@@ -848,26 +848,21 @@ const MATHEVO_THEMES={
  slate:"linear-gradient(135deg,#222b3b 0%,#303d50 48%,#151d2b 100%)"
 };
 function applyMathevoTheme(value){
- const background=MATHEVO_THEMES[value]||value;
- document.body.style.background=background;
- localStorage.setItem("mathevo_background_v1",value);
- $$(".theme-swatch").forEach(button=>button.classList.toggle("active",button.dataset.theme===value));
+ const selected=Object.prototype.hasOwnProperty.call(MATHEVO_THEMES,value)?value:"default";
+ document.body.style.background=MATHEVO_THEMES[selected];
+ localStorage.setItem("mathevo_background_v1",selected);
+ $(".theme-swatch").forEach(button=>button.classList.toggle("active",button.dataset.theme===selected));
 }
 function initThemePicker(){
  const saved=localStorage.getItem("mathevo_background_v1")||"default";
  applyMathevoTheme(saved);
  const modal=$("#themeModal");
+ if(!modal)return;
  $("#themeOpen").onclick=()=>{modal.hidden=false;};
  $("#themeClose").onclick=()=>{modal.hidden=true;};
  modal.addEventListener("click",event=>{if(event.target===modal)modal.hidden=true;});
  document.addEventListener("keydown",event=>{if(event.key==="Escape")modal.hidden=true;});
- $$(".theme-swatch").forEach(button=>button.onclick=()=>applyMathevoTheme(button.dataset.theme));
- $("#applyCustomTheme").onclick=()=>{
-  const first=$("#themeColor1").value,second=$("#themeColor2").value;
-  const gradient="linear-gradient(135deg,"+first+" 0%, "+second+" 100%)";
-  applyMathevoTheme(gradient);
-  $$(".theme-swatch").forEach(button=>button.classList.remove("active"));
- };
+ $(".theme-swatch").forEach(button=>button.onclick=()=>applyMathevoTheme(button.dataset.theme));
  $("#themeReset").onclick=()=>applyMathevoTheme("default");
 }
 function init(){
