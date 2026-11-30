@@ -319,7 +319,7 @@ window.__mathJaxReady = new Promise(resolve => {
 
 <div class="theme-modal-backdrop" id="themeModal" hidden>
   <section class="theme-modal" role="dialog" aria-modal="true" aria-labelledby="themeTitle">
-    <div class="theme-modal-head"><div><div class="eyebrow">PERSONNALISATION</div><h2 id="themeTitle">Fond de MathEvo</h2><p>Choisis une ambiance ou crée ton propre dégradé.</p></div><button type="button" class="theme-close" id="themeClose" aria-label="Fermer">×</button></div>
+    <div class="theme-modal-head"><div><div class="eyebrow">PERSONNALISATION</div><h2 id="themeTitle">Fond de MathEvo</h2><p>Choisis une ambiance prédéfinie.</p></div><button type="button" class="theme-close" id="themeClose" aria-label="Fermer">×</button></div>
     <div class="theme-presets" id="themePresets">
       <button type="button" class="theme-swatch active" data-theme="default"><span style="background:radial-gradient(ellipse at 70% 0%,#1a2850,#0b1020 70%)"></span><b>Nuit</b></button>
       <button type="button" class="theme-swatch" data-theme="ocean"><span style="background:linear-gradient(135deg,#071b2d,#123d50,#10182c)"></span><b>Océan</b></button>
@@ -328,98 +328,15 @@ window.__mathJaxReady = new Promise(resolve => {
       <button type="button" class="theme-swatch" data-theme="sunset"><span style="background:linear-gradient(135deg,#38202e,#563342,#171a30)"></span><b>Crépuscule</b></button>
       <button type="button" class="theme-swatch" data-theme="slate"><span style="background:linear-gradient(135deg,#222b3b,#303d50,#151d2b)"></span><b>Ardoise</b></button>
     </div>
-    <div class="theme-custom-editor">
-      <div class="theme-field"><label for="themeMode">Type de fond</label><select id="themeMode"><option value="linear">Dégradé linéaire</option><option value="radial">Dégradé radial</option><option value="solid">Couleur unie</option></select></div>
-      <div class="theme-colors">
-        <div class="theme-field"><label for="themeColor1">Couleur 1</label><div class="theme-color-control"><input id="themeColor1" type="color" value="#14213d"></div></div>
-        <div class="theme-field"><label for="themeColor2">Couleur 2</label><div class="theme-color-control"><input id="themeColor2" type="color" value="#0b1020"></div></div>
-        <div class="theme-field" id="themeColor3Field"><label for="themeColor3">Couleur 3</label><div class="theme-color-control"><input id="themeColor3" type="color" value="#312e81"></div></div>
-        <div class="theme-field" id="themeColor4Field"><label for="themeColor4">Couleur 4</label><div class="theme-color-control"><input id="themeColor4" type="color" value="#0b1020"></div></div>
-      </div>
-      <div class="theme-field"><label for="themeAngle">Orientation du dégradé</label><select id="themeAngle"><option value="135">Diagonal · 135°</option><option value="90">Horizontal · 90°</option><option value="180">Vertical · 180°</option><option value="45">Diagonal · 45°</option></select></div>
-      <div class="theme-live-preview" id="themeLivePreview" aria-label="Aperçu du fond personnalisé"></div>
-      <button type="button" class="btn primary" id="applyCustomTheme">Appliquer mon fond</button>
-    </div>
+    <p class="theme-description">Choisis une ambiance prédéfinie pour le fond de MathEvo.</p>
     <button type="button" class="theme-reset" id="themeReset">Réinitialiser le fond</button>
   </section>
 </div>
 
 <style>
-/* MathEvo — éditeur de fond étendu et barre supérieure mobile */
-.theme-custom-editor{display:grid;gap:14px;margin-top:18px;padding-top:18px;border-top:1px solid #2a3550}
-.theme-custom-editor>.btn{width:100%}
-.theme-field{display:grid;gap:7px;min-width:0}
-.theme-field>label{font-size:11px;color:#aab6ce;font-weight:700}
-.theme-field select,.theme-color-control input[type=text]{width:100%;min-width:0;padding:10px 11px;border:1px solid #394765;border-radius:9px;background:#172238;color:#edf2ff;font:inherit;font-size:12px}
-.theme-colors{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.theme-color-control{display:flex;gap:7px;align-items:center;min-width:0}
-.theme-color-control input[type=color]{flex:0 0 38px;width:38px;height:38px;border:1px solid #394765;border-radius:8px;background:#172238;padding:3px}
-.theme-color-control input[type=text]{font-family:ui-monospace,monospace;text-transform:uppercase}
-.theme-live-preview{height:66px;border:1px solid #52617f;border-radius:12px;background:linear-gradient(135deg,#14213d,#0b1020,#312e81)}
-@media(max-width:600px){.theme-colors{grid-template-columns:1fr 1fr}.theme-custom-editor{gap:12px}}
+/* MathEvo — sélecteur de fonds prédéfinis et barre supérieure mobile */
+.theme-description{margin:12px 0;color:#aab6ce;font-size:13px;line-height:1.5}
 @media(max-width:800px){.topbar{height:auto;min-height:64px;flex-wrap:wrap;gap:8px;padding:10px 12px}.top-actions{width:100%;min-width:0;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px;overflow:visible}.top-actions #themeOpen{flex:0 0 auto;white-space:nowrap;order:-1;margin-right:auto}.top-actions .account-button{max-width:42vw;white-space:nowrap}.breadcrumb{min-width:0;flex:1}}
 </style>
-<script>
-(()=> {
- const $=id=>document.getElementById(id);
- const modal=$('themeModal'),open=$('themeOpen'),close=$('themeClose');
- if(!modal||!open||!close)return;
- const presets={
-  default:'radial-gradient(ellipse at 70% 0%,#1a2850,#0b1020 70%)',
-  ocean:'linear-gradient(135deg,#071b2d,#123d50,#10182c)',
-  violet:'linear-gradient(135deg,#21143b,#39245b,#101426)',
-  forest:'linear-gradient(135deg,#102b27,#1c453c,#101b28)',
-  sunset:'linear-gradient(135deg,#38202e,#563342,#171a30)',
-  slate:'linear-gradient(135deg,#222b3b,#303d50,#151d2b)',
-  rose:'linear-gradient(135deg,#3b172b,#783b59,#171426)',
-  emerald:'linear-gradient(135deg,#062f2b,#087e70,#101a2b)',
-  midnight:'linear-gradient(135deg,#090d25,#25205a,#10182c)',
-  sand:'linear-gradient(135deg,#463629,#766047,#202033)',
-  aurora:'linear-gradient(135deg,#102d46,#254c69,#42275e)'
- };
- const key='mathevo_background_theme_v2';
- const colorIds=[1,2,3,4];
- function colors(){return colorIds.map(i=>$( 'themeColor'+i).value)}
- function currentGradient(){
-  const c=colors(),mode=$('themeMode').value,angle=$('themeAngle').value;
-  if(mode==='solid')return c[0];
-  const stops=mode==='radial'?'radial-gradient(circle at 30% 20%,':'linear-gradient('+angle+'deg,';
-  return stops+c.join(',')+')';
- }
- function preview(){ $('themeLivePreview').style.background=currentGradient(); }
- function setTheme(value,selected){
-  document.body.style.background=value;
-  document.documentElement.style.background=value;
-  try{localStorage.setItem(key,JSON.stringify({value,selected:selected||'custom'}))}catch(e){}
-  document.querySelectorAll('.theme-swatch').forEach(b=>b.classList.toggle('active',b.dataset.theme===(selected||'')));
- }
- function openModal(){modal.hidden=false;modal.setAttribute('aria-hidden','false')}
- function closeModal(){modal.hidden=true;modal.setAttribute('aria-hidden','true')}
- open.addEventListener('click',openModal);
- close.addEventListener('click',closeModal);
- modal.addEventListener('click',e=>{if(e.target===modal)closeModal()});
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)closeModal()});
- document.querySelectorAll('.theme-swatch').forEach(btn=>btn.addEventListener('click',()=>{
-  const value=presets[btn.dataset.theme];if(value)setTheme(value,btn.dataset.theme);
- }));
- colorIds.forEach(i=>$('themeColor'+i).addEventListener('input',preview));
- ['themeMode','themeAngle'].forEach(id=>$(id).addEventListener('change',()=>{
-  const solid=$('themeMode').value==='solid';
-  $('themeColor2').closest('.theme-field').hidden=solid;
-  $('themeColor3Field').hidden=solid;
-  $('themeColor4Field').hidden=solid;
-  preview();
- }));
- $('applyCustomTheme').addEventListener('click',()=>{
-  setTheme(currentGradient(),'custom');closeModal();
- });
- $('themeReset').addEventListener('click',()=>{setTheme(presets.default,'default');closeModal()});
- try{
-  const saved=JSON.parse(localStorage.getItem(key)||'null');
-  if(saved&&saved.value)setTheme(saved.value,saved.selected);
- }catch(e){}
- preview();
-})();
-</script>
 </body>
 </html>
