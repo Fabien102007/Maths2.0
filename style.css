@@ -719,3 +719,29 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   .main { padding-left: 16px; padding-right: 16px; }
   #exerciseTopicList .exercise-level-intro { align-items: flex-start; gap: 8px; flex-wrap: wrap; }
 }
+
+/* Diagnostic initial, adaptation des exercices et examens intelligents */
+.diagnostic-panel,.intelligent-exam-panel{margin:18px 0;padding:22px;border:1px solid #344565;border-radius:18px;background:linear-gradient(145deg,#141f35,#101a2d)}
+.diagnostic-tag{padding:7px 10px;border:1px solid #345b68;border-radius:20px;color:#8bd5ca;font-size:9px;letter-spacing:1px}
+.diagnostic-intro,.diagnostic-summary{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:12px 0 18px}
+.diagnostic-intro b,.diagnostic-summary b{font-size:14px;color:#f0f3ff}
+.diagnostic-intro p,.diagnostic-summary p{margin:6px 0 0;color:#aab8cf;font-size:12px;line-height:1.65}
+.diagnostic-gauges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:16px 0}
+.diagnostic-gauge{padding:13px;background:#17243a;border:1px solid #2d3d5a;border-radius:12px}
+.diagnostic-gauge>div{display:flex;justify-content:space-between;gap:8px}.diagnostic-gauge b{font-size:11px}.diagnostic-gauge strong{font-size:11px;color:#bfb6ff}
+.diagnostic-gauge>span{display:block;height:7px;margin:9px 0 6px;border-radius:8px;background:#2c3b55;overflow:hidden}.diagnostic-gauge i{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,#7c72df,#68c9b5)}
+.diagnostic-gauge small,.diagnostic-disclaimer{font-size:10px;color:#8fa0bc}
+.diagnostic-question{margin:14px 0;padding:17px;border:1px solid #30405d;border-radius:13px;background:#111d31}
+.diagnostic-question h4{margin:7px 0;font-size:14px}.diagnostic-question>p{color:#93a5c1;font-size:11px}
+.diagnostic-question-text{font-size:12px;line-height:1.8;color:#d4deef}
+.diagnostic-ratings{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}.diagnostic-ratings span{width:100%;font-size:10px;color:#aab8cf}
+.diagnostic-ratings button{padding:8px 10px;border:1px solid #3a4b69;border-radius:9px;background:#1a2941;color:#cbd6e9;font-size:10px}
+.diagnostic-ratings button.selected{border-color:#9c91ff;background:#302d59;color:#fff}
+#diagnosticFinish:disabled{opacity:.45;cursor:not-allowed}
+.exam-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.exam-controls label,.exam-answer-label{display:grid;gap:7px;color:#aab8cf;font-size:11px}
+.exam-controls select{width:100%;padding:11px;border:1px solid #344565;border-radius:9px;background:#17243a;color:#edf1ff}
+#examAnswer{width:100%;margin:8px 0 13px;padding:13px;border:1px solid #344565;border-radius:11px;background:#0d182a;color:#edf1ff;resize:vertical}
+.exam-answer-label{margin-top:20px}
+.intelligent-exam-panel>p{font-size:11px;line-height:1.7}
+@media(max-width:650px){.diagnostic-panel,.intelligent-exam-panel{padding:15px}.diagnostic-intro,.diagnostic-summary{align-items:flex-start;flex-direction:column}.diagnostic-gauges{grid-template-columns:1fr}.exam-controls{grid-template-columns:1fr}}
