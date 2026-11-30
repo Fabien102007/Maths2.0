@@ -149,7 +149,7 @@ function renderDashboard(){
  const profile=(()=>{try{return JSON.parse(localStorage.getItem('maths2_profile_v1')||'{}')}catch{return {}}})();
  const firstName=String(profile.firstName||'').trim();
  const greeting=$('#homeGreeting');
- if(greeting)greeting.innerHTML=firstName?'Bonjour '+esc(firstName)+' !<br><em>Prêt à progresser ?</em>':'Bonjour !<br><em>Prêt à progresser ?</em>';
+ if(greeting)greeting.innerHTML=firstName?'Bonjour '+esc(firstName)+' !<br><em>Prêt(e) à progresser ?</em>':'Bonjour !<br><em>Prêt(e) à progresser ?</em>';
  const count=TOPICS.filter(t=>mastered(t.id)).length,solved=state.solved.length,due=dueTopics().length,pct=Math.round(100*count/TOPICS.length);
  $("#statMastered").textContent=count+"/"+TOPICS.length;$("#masteryRate").textContent=pct+" %";$("#statSolved").textContent=solved;$("#statDue").textContent=due;$("#statSessions").textContent=state.sessions;$("#streak").textContent=state.streak;
  $("#todayLabel").textContent=new Intl.DateTimeFormat("fr-FR",{weekday:"long",day:"numeric",month:"long"}).format(new Date());
