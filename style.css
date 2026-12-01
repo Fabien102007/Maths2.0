@@ -810,3 +810,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .notebook-toolbar>span{width:100%;order:-1}
  .exam-import-row input[type=url]{flex-basis:100%;min-width:0}
 }
+
+.prepa-rigor-note{margin:16px 0;padding:14px 16px;border:1px solid rgba(151,139,245,.34);border-left:3px solid #9a8ff2;border-radius:0 12px 12px 0;background:rgba(89,77,160,.12)}
+.prepa-rigor-note>b{display:block;color:#d6d0ff;font-size:12px}
+.prepa-rigor-note p{margin:7px 0 0;color:#c0c6dc;font-size:11px;line-height:1.75}
