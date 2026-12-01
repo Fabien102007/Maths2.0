@@ -749,3 +749,64 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .adaptive-recommendation{margin:12px 0;padding:11px 13px;border-left:3px solid #8e85e8;border-radius:0 9px 9px 0;background:#242342;color:#c7c3ed;font-size:11px;line-height:1.6}
 .adaptive-recommendation b{color:#fff}
 .adaptive-warning{margin:13px 0;padding:12px 14px;border:1px solid #80613d;border-radius:10px;background:#332a20;color:#f0d2a4;font-size:11px;line-height:1.65}
+
+/* MathEvo — Proof, examens, colles et carnets manuscrits */
+.official-subjects,.exam-import-panel,.exam-workspace,.exam-notes-panel,.colle-generator{margin:16px 0;padding:21px;border:1px solid #2d3e5b;border-radius:17px;background:linear-gradient(145deg,#141f35,#101a2d)}
+.official-subjects h3,.exam-import-panel h3,.exam-workspace h3,.exam-notes-panel h3,.colle-generator h3{margin:7px 0 11px;font:750 17px Manrope,sans-serif}
+.official-subject-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
+.official-subject-links a{position:relative;display:grid;gap:5px;padding:14px 40px 14px 15px;border:1px solid #30415f;border-radius:12px;background:#17243a;color:#ecf1ff;text-decoration:none}
+.official-subject-links a:hover{border-color:#8c83ee;background:#202846}
+.official-subject-links a b{font-size:12px}.official-subject-links a small{font-size:10px;color:#99a9c5}
+.official-subject-links a>span{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:#aaa1ff;font-size:17px}
+.exam-import-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:11px 0}
+.exam-import-row input[type=url]{flex:1;min-width:220px;padding:11px 13px;border:1px solid #344565;border-radius:10px;background:#0d182a;color:#edf1ff;outline:none}
+.exam-import-row input[type=url]:focus{border-color:#8d82ee}
+.exam-file-label{display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+#examSubjectFile,#examCopyFile,#proofPhoto{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.exam-subject-preview{margin-top:16px;padding:16px;border:1px solid #354968;border-radius:14px;background:#0e192c}
+.exam-subject-preview[hidden]{display:none}
+.exam-preview-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.exam-preview-head b{font-size:13px}.exam-preview-head small{color:#9eacc6;font-size:10px}
+.exam-subject-preview>img{display:block;width:100%;max-height:75vh;object-fit:contain;background:#fff;border-radius:8px}
+.exam-generated-content{color:#e2e9f8;font-size:13px;line-height:1.9;overflow-wrap:anywhere}
+.exam-generated-content p{margin:0 0 13px}
+.exam-correction{margin-top:16px;padding:13px 15px;border:1px solid #3d5d72;border-radius:11px;background:#142b36;color:#d9ebf2}
+.exam-correction summary{cursor:pointer;color:#a8e1d0;font-size:12px;font-weight:700}
+.exam-correction>div{margin-top:12px;font-size:12px;line-height:1.85}
+.exam-workspace .exam-answer-label{margin-top:14px}
+.exam-workspace #examAnswer{min-height:180px;line-height:1.8}
+.exam-workspace>.btn{margin:4px 0 11px}
+.proof-submit-panel{display:grid;gap:10px;margin:17px 0;padding:17px;border:1px solid #665b94;border-radius:14px;background:linear-gradient(135deg,#242342,#17243a)}
+.proof-submit-panel>b,.proof-submit-panel>div>b{font:750 15px Manrope;color:#e3ddff}
+.proof-submit-panel p{margin:6px 0 0;color:#aeb8d2;font-size:11px;line-height:1.65}
+.proof-submit-panel>small{color:#a7a5c9;font-size:10px}
+.proof-report-card{margin:17px 0;padding:17px;border:1px solid #405b6b;border-radius:14px;background:#142b36}
+.proof-report-body{margin:11px 0;color:#dcebef;font-size:12px;line-height:1.85}
+.proof-report-card>small{color:#8fa4b4;font-size:9px}
+.proof-priorities-panel{margin-top:16px}
+.proof-priorities-panel[hidden]{display:none}
+.proof-priority-row{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:14px 0;border-top:1px solid #2d3d5a}
+.proof-priority-row>div{min-width:0}
+.proof-priority-row b,.proof-priority-row small{display:block}
+.proof-priority-row b{font-size:12px}.proof-priority-row small{margin-top:4px;color:#96a6c1;font-size:9px}
+.proof-priority-row p{margin:8px 0 0;color:#bdc9dd;font-size:10px;line-height:1.55}
+.exercise-notebook-details{margin:15px 0;padding:14px;border:1px solid #30415e;border-radius:12px;background:#121e32}
+.exercise-notebook-details>summary{cursor:pointer;color:#c5bdff;font-size:12px;font-weight:700}
+.notebook-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0}
+.notebook-toolbar>span{margin:0 auto;color:#aab8cf;font-size:10px;font-weight:700}
+.notebook-toolbar .btn{padding:8px 10px;font-size:10px}
+.notebook-toolbar .btn:disabled{opacity:.35;cursor:not-allowed}
+.notebook-text{width:100%;margin:7px 0 4px;padding:12px;border:1px solid #334662;border-radius:10px;background:#0d182a;color:#edf1ff;font:12px/1.7 "DM Sans",sans-serif;resize:vertical}
+.notebook-help{margin:6px 0 10px;color:#92a3bf;font-size:10px;line-height:1.6}
+.notebook-canvas{display:block;width:100%;max-height:75vh;aspect-ratio:3/4;object-fit:contain;border:1px solid #ccd5e2;border-radius:8px;background:#fff;touch-action:none;cursor:crosshair}
+.colle-subject{margin-top:17px;padding:16px;border:1px solid #364a69;border-radius:12px;background:#101b30;color:#dce6f7;font-size:12px;line-height:1.9}
+.colle-subject[hidden]{display:none}
+@media(max-width:650px){
+ .official-subject-links{grid-template-columns:1fr}
+ .official-subjects,.exam-import-panel,.exam-workspace,.exam-notes-panel,.colle-generator{padding:15px}
+ .proof-priority-row{align-items:flex-start;flex-direction:column}
+ .proof-priority-row .btn{align-self:flex-start}
+ .notebook-toolbar{gap:5px}
+ .notebook-toolbar>span{width:100%;order:-1}
+ .exam-import-row input[type=url]{flex-basis:100%;min-width:0}
+}
