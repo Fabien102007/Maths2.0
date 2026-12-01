@@ -667,7 +667,7 @@ function renderNotebook(hostId,key){
  state.notes=state.notes||{};
  const record=state.notes[key]||(state.notes[key]={text:"",pages:[null]});
  if(!Array.isArray(record.pages)||!record.pages.length)record.pages=[null];
- let page=0,drawing=false,last=null,drawingPerformed=false,activeTool="pen",activeColor="#17243a";
+ let page=0,drawing=false,last=null,drawingPerformed=false,activeTool="pen",activeColor="#17243a",highlighterColor="#f4d94e";
  let history=[],historyIndex=-1,restoreToken=0,rulerStart=null,rulerBase=null;
  const reviewLabel=key.startsWith("exercise:")?"Valider et envoyer à MathEvo Proof":"Valider et envoyer à l’IA";
  host.innerHTML=
@@ -741,6 +741,7 @@ function renderNotebook(hostId,key){
   });
   canvas.dataset.tool=tool;
   canvas.style.cursor=tool==="ruler"?"crosshair":tool==="eraser"?"cell":"crosshair";
+  colorInput.value=tool==="highlighter"?highlighterColor:activeColor;
  };
  const point=event=>{
   const rect=canvas.getBoundingClientRect();
@@ -750,7 +751,7 @@ function renderNotebook(hostId,key){
   ctx.save();ctx.globalCompositeOperation="source-over";ctx.lineCap="round";ctx.lineJoin="round";
   ctx.beginPath();ctx.moveTo(from.x,from.y);ctx.lineTo(to.x,to.y);
   if(activeTool==="eraser"){ctx.globalAlpha=1;ctx.strokeStyle="#ffffff";ctx.lineWidth=29;}
-  else if(activeTool==="highlighter"){ctx.globalAlpha=.34;ctx.strokeStyle=activeColor;ctx.lineWidth=25;}
+  else if(activeTool==="highlighter"){ctx.globalAlpha=.34;ctx.strokeStyle=highlighterColor;ctx.lineWidth=25;}
   else{ctx.globalAlpha=1;ctx.strokeStyle=activeColor;ctx.lineWidth=3.2;}
   ctx.stroke();ctx.restore();
  };
@@ -773,7 +774,7 @@ function renderNotebook(hostId,key){
   host.querySelector("[data-note-add]").disabled=record.pages.length>=5;
  };
  host.querySelectorAll("[data-note-tool]").forEach(button=>button.addEventListener("click",()=>setTool(button.dataset.noteTool)));
- colorInput.addEventListener("input",()=>{activeColor=colorInput.value;});
+ colorInput.addEventListener("input",()=>{if(activeTool==="highlighter")highlighterColor=colorInput.value;else activeColor=colorInput.value;});
  undoButton.onclick=()=>applyHistory(historyIndex-1);
  redoButton.onclick=()=>applyHistory(historyIndex+1);
  canvas.addEventListener("pointerdown",event=>{
