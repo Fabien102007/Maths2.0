@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b1020">
+  <meta name="description" content="MathEvo — apprendre, comprendre et maîtriser les mathématiques.">
+  <title>MathEvo — Maîtriser les mathématiques</title>
+  <!-- Entrée de secours à cache vierge pour l’éditeur de notes -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style-notebook-tools.css?v=1">
+  <script>window.MATHS4_AI_ENDPOINT="https://shiny-credit-68ac.freitasaguiarfabien.workers.dev/api/tutor";</script>
+  <script>
+window.MathJax = {
+ svg: { fontCache: "local" },
+ tex: { inlineMath: [['\\(','\\)'],['$','$']], displayMath: [['\\[','\\]'],['$$','$$']], processEscapes: true },
+ options: { skipHtmlTags: ['script','noscript','style','textarea','pre','code'] }
+};
+</script>
+  <script>
+window.__mathJaxReady = new Promise(resolve => {
+  const sources = [
+    "https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.min.js"
+  ];
+  let index = 0;
+  const loadNext = () => {
+    if (index >= sources.length) { console.error("MathJax indisponible sur les deux CDN."); resolve(null); return; }
+    const script = document.createElement("script");
+    script.src = sources[index++];
+    script.onload = () => Promise.resolve(window.MathJax?.startup?.promise).then(() => resolve(window.MathJax)).catch(() => resolve(null));
+    script.onerror = loadNext;
+    document.head.appendChild(script);
+  };
+  loadNext();
+});
+</script>  
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="#" data-view="home"><span class="brand-mark">∑</span><span><b>MathEvo</b><small>MATHS WORKSPACE</small></span></a>
+    <div class="side-label">ESPACE DE TRAVAIL</div>
+    <nav class="nav">
+      <button class="nav-link" data-view="home"><span>⌂</span> Vue d'ensemble</button>
+      <button class="nav-link" data-view="courses"><span>▤</span> Cours</button>
+      <button class="nav-link" data-view="exercises"><span>⌘</span> Exercices</button>
+      <button class="nav-link" data-view="tutor"><span>✳</span> Tuteur IA</button>
+      <button class="nav-link" data-view="visuals"><span>⌁</span> Laboratoire visuel</button>
+      <button class="nav-link" data-view="animations"><span>▶</span> Animations Manim</button>
+      <button class="nav-link" data-view="review"><span>⟳</span> Révisions</button>
+      <button class="nav-link" data-view="progress"><span>▥</span> Progression</button>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="focus-card"><div class="focus-icon">✦</div><b>La régularité construit la maîtrise.</b><p>Une séance ciblée vaut mieux qu'une longue session désordonnée.</p></div>
+      <div class="profile"><div class="avatar">M</div><div><b>Mon espace</b><small>Progression locale</small></div><span class="online-dot"></span></div>
+    </div>
+  </aside>
+  <button type="button" id="sidebarBackdrop" class="sidebar-backdrop" aria-label="Fermer le menu"></button>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="mobile-menu" id="mobileMenu">☰</button>
+      <div class="breadcrumb"><span>MathEvo</span><i>/</i><b id="crumb">Vue d'ensemble</b></div>
+      <div class="top-actions"><button class="icon-btn" id="themeOpen" type="button" title="Personnaliser le fond" aria-label="Personnaliser le fond">◐ Fond</button><button class="account-button" id="accountOpen" type="button">Mon compte</button><span class="streak">✦ <b id="streak">0</b> jour</span><button class="icon-btn" id="exportData" title="Exporter une sauvegarde">⇩</button><label class="icon-btn import-label" for="importData" title="Importer une sauvegarde">⇧</label><input type="file" id="importData" accept="application/json,.json" hidden><button class="icon-btn" id="resetData" title="Réinitialiser la progression">↺</button></div>
+    </header>
+
+    <section class="view active" id="view-home">
+      <div class="hero">
+        <div class="hero-copy"><div class="eyebrow"><span class="pulse"></span> TON ESPACE DE PROGRESSION</div>
+          <h1 id="homeGreeting">Bonjour !<br><em>Prêt à progresser ?</em></h1>
+          <p>Un environnement de travail conçu pour faire progresser ton raisonnement mathématique, étape après étape.</p>
+          <div class="hero-actions"><button class="btn primary" data-go="exercises">Reprendre les exercices <span>→</span></button><button class="btn ghost" data-go="courses">Explorer les cours</button></div>
+        </div>
+        <div class="hero-art"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="math-symbol">∫</div><span class="float f1">lim</span><span class="float f2">∇</span><span class="float f3">∑</span><span class="float f4">π</span></div>
+      </div>
+      <div class="section-heading"><div><div class="eyebrow">TON TABLEAU DE BORD</div><h2>Ta progression, en un regard</h2></div><span class="subtle" id="todayLabel"></span></div>
+      <div class="stats-grid">
+        <article class="stat-card"><span class="stat-icon violet">◈</span><small>Notions maîtrisées</small><strong id="statMastered">0</strong><div class="stat-foot"><span id="masteryRate">0 %</span> du programme</div></article>
+        <article class="stat-card"><span class="stat-icon blue">⌘</span><small>Exercices réussis</small><strong id="statSolved">0</strong><div class="stat-foot">Réussites enregistrées</div></article>
+        <article class="stat-card"><span class="stat-icon green">⟳</span><small>Révisions dues</small><strong id="statDue">0</strong><div class="stat-foot">À consolider aujourd'hui</div></article>
+        <article class="stat-card"><span class="stat-icon amber">◷</span><small>Séances réalisées</small><strong id="statSessions">0</strong><div class="stat-foot">Depuis ton démarrage</div></article>
+      </div>
+      <div class="home-grid">
+        <article class="panel daily-panel"><div class="panel-head"><div><div class="eyebrow">RECOMMANDATION DU JOUR</div><h3 id="dailyTitle">Construis ta prochaine réussite</h3></div><span class="tag">PERSONNALISÉ</span></div><p id="dailyDescription">Ton parcours s'adaptera à tes résultats.</p><div class="daily-meta"><span>◷ 15–25 min</span><span>◈ Une notion ciblée</span></div><button class="btn primary" data-go="exercises">Commencer les exercices <span>→</span></button></article>
+        <article class="panel quick-panel"><div class="panel-head"><div><div class="eyebrow">ACCÈS RAPIDE</div><h3>Que souhaites-tu faire ?</h3></div></div><button class="quick-link" data-go="exercises"><span class="quick-icon">⌘</span><span><b>Résoudre un exercice</b><small>Choisir un thème et un niveau</small></span><i>→</i></button><button class="quick-link" data-go="tutor"><span class="quick-icon">✳</span><span><b>Demander au tuteur IA</b><small>Débloquer un raisonnement</small></span><i>→</i></button><button class="quick-link" data-go="review"><span class="quick-icon">⟳</span><span><b>Faire mes révisions</b><small>Entretenir les acquis</small></span><i>→</i></button></article>
+      </div>
+      <article class="panel proof-priorities-panel" id="proofPriorities" hidden></article>
+    </section>
+
+    <section class="view" id="view-courses">
+      <div class="page-intro"><div class="eyebrow">BIBLIOTHÈQUE MATHÉMATIQUE</div><h1>Les cours</h1><p>Des fiches structurées pour comprendre les définitions, les propriétés et leurs démonstrations.</p></div>
+      <div class="course-library-toolbar"><input id="courseSearch" placeholder="Rechercher directement un cours…"></div>
+      <div id="courseThemes" class="course-themes">
+        <button class="course-theme-card" data-course-category="Analyse"><span class="course-theme-symbol">∫</span><span><b>Analyse</b><small>Limites, continuité, dérivation, intégration, suites et séries…</small></span><i>→</i></button>
+        <button class="course-theme-card" data-course-category="Algèbre"><span class="course-theme-symbol">∑</span><span><b>Algèbre</b><small>Espaces vectoriels, matrices, applications linéaires, complexes…</small></span><i>→</i></button>
+      </div>
+      <div id="courseTopicsView" hidden>
+        <button class="course-back" id="courseBackThemes">← Analyse et Algèbre</button>
+        <div class="course-layout"><div class="course-list" id="courseList"></div><article class="panel course-detail" id="courseDetail" hidden></article></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-exercises">
+      <div class="page-intro"><div class="eyebrow">ENTRAÎNEMENT ACTIF</div><h1>Les exercices</h1><p>Commence par choisir ton niveau d’études. Tu accéderas ensuite aux domaines et aux activités adaptées à ton parcours.</p></div>
+      <div id="exerciseLevelPicker" class="study-flow-list" aria-label="Choix du niveau"></div>
+      <div id="exerciseTrackPicker" class="study-flow-list" hidden aria-label="Choix de l'année de prépa"></div>
+      <div id="exerciseThemes" class="course-themes" hidden></div>
+      <div id="exerciseStudyActions" class="study-flow-list" hidden></div>
+      <div id="exerciseTopicsView" hidden>
+        <button class="course-back" id="exerciseBackThemes" type="button">← Retour</button>
+        <div class="course-layout"><div class="course-list" id="exerciseTopicList"></div><section id="exerciseWorkspace" hidden>
+          <button class="course-back" id="exerciseTopicBack" type="button">← Choisir une autre difficulté</button><h2 id="exerciseTopicHeading" class="exercise-topic-heading"></h2>
+          <div class="filters"><input id="exerciseSearch" placeholder="Rechercher dans ce chapitre…"><select id="exerciseDifficulty"><option value="all">Toutes difficultés</option><option>Facile</option><option>Intermédiaire</option><option>Avancé</option></select></div>
+          <div class="exercise-layout"><div class="exercise-list" id="exerciseList"></div><article class="panel exercise-detail" id="exerciseDetail"><div class="empty-state"><span>⌘</span><h3>À toi de jouer</h3><p>Sélectionne un exercice pour commencer.</p></div></article></div>
+        </section></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-exams">
+      <div class="study-subview-back"><button type="button" class="course-back" data-study-back>← Retour à Exercices</button></div>
+      <div class="page-intro"><div class="eyebrow">SUJETS ET ÉVALUATIONS</div><h1>Examens</h1><p>Travaille sur de vrais sujets, importe une épreuve courte ou demande à MathEvo de créer un sujet inédit adapté à ton niveau.</p></div>
+      <article class="panel official-subjects">
+        <div class="eyebrow">ANNALES ET SUJETS OFFICIELS</div><h3>Accéder aux sujets des examens et concours</h3>
+        <p class="subtle">Les liens ouvrent les banques officielles. Télécharge un sujet sur le site source, puis importe-le ici pour travailler dessus dans MathEvo.</p>
+        <div class="official-subject-links">
+          <a href="https://eduscol.education.gouv.fr/5199/annales-des-epreuves-du-baccalaureat-des-voies-generale-et-technologique" target="_blank" rel="noopener noreferrer"><b>Baccalauréat</b><small>Annales officielles · Éduscol</small><span>↗</span></a>
+          <a href="https://www.concours-commun-inp.fr/fr/epreuves/annales/annales-mpi.html" target="_blank" rel="noopener noreferrer"><b>Concours CCINP · MPI</b><small>Sujets et rapports de jury</small><span>↗</span></a>
+          <a href="https://www.concours-commun-inp.fr/fr/epreuves/annales/annales-mp.html" target="_blank" rel="noopener noreferrer"><b>Concours CCINP · MP</b><small>Sujets et rapports de jury</small><span>↗</span></a>
+          <a href="https://www.concours-centrale-supelec.fr/sujets-rapports" target="_blank" rel="noopener noreferrer"><b>CentraleSupélec</b><small>Sujets et rapports</small><span>↗</span></a>
+        </div>
+      </article>
+      <article class="panel exam-import-panel">
+        <div class="panel-head"><div><div class="eyebrow">IMPORTER UN SUJET</div><h3>Ton sujet, directement dans MathEvo</h3></div><span class="tag">2 PAGES MAX.</span></div>
+        <p class="subtle">Importe un PDF ou une photo. Tu peux aussi coller un lien direct vers un PDF public ; certains sites bloquent l'import automatique, auquel cas télécharge le PDF puis importe-le.</p>
+        <div class="exam-import-row"><input id="examSubjectUrl" type="url" placeholder="https://…/sujet.pdf" aria-label="Adresse directe du PDF"><button class="btn ghost" id="importExamUrl" type="button">Importer le lien</button></div>
+        <div class="exam-import-row"><label class="btn secondary exam-file-label" for="examSubjectFile">Choisir un PDF ou une photo</label><input id="examSubjectFile" type="file" accept="application/pdf,image/png,image/jpeg,image/webp,.pdf"><span id="examImportStatus" class="subtle">Aucun sujet importé</span></div>
+        <div id="examSubjectPreview" class="exam-subject-preview" hidden></div>
+      </article>
+      <article class="panel intelligent-exam-panel"><div class="panel-head"><div><div class="eyebrow">MATHEVO PREMIUM</div><h3>Examens blancs intelligents</h3></div><span class="premium-study-tag">PREMIUM</span></div><p class="subtle">Génère un sujet adapté à ton niveau et à tes lacunes. Rends ensuite ta copie pour obtenir une note sur 20, un barème détaillé et un plan de correction.</p><div class="exam-controls"><label>Niveau<select id="examLevel"><option>L1</option><option>L2</option><option>Terminale</option><option>Sup</option><option>Spé</option></select></label><label>Domaine<select id="examCategory"><option>Mixte</option><option>Analyse</option><option>Algèbre</option></select></label><label>Durée<select id="examDuration"><option value="45">45 min</option><option value="60" selected>1 h</option><option value="90">1 h 30</option><option value="120">2 h</option></select></label></div><button class="btn primary" id="startIntelligentExam" type="button">Générer mon examen blanc</button></article>
+      <article class="panel exam-workspace">
+        <div class="panel-head"><div><div class="eyebrow">TA COPIE</div><h3>Rédige ta solution</h3></div><span class="subtle">Sauvegarde automatique</span></div>
+        <label class="exam-answer-label" for="examAnswer">Réponses et démonstrations</label>
+        <textarea id="examAnswer" rows="8" placeholder="Rédige tes réponses, tes calculs et tes démonstrations…"></textarea>
+        <button class="btn ghost" id="submitIntelligentExam" type="button">Envoyer ma copie rédigée à l'IA</button>
+        <div class="exam-import-row"><label class="btn secondary exam-file-label" for="examCopyFile">Joindre une photo de ma copie</label><input id="examCopyFile" type="file" accept="image/png,image/jpeg,image/webp"><span id="examCopyStatus" class="subtle">Aucune photo</span></div>
+        <button class="btn primary" id="submitExamPhoto" type="button">Envoyer ma copie photographiée à l'IA</button>
+        <p class="diagnostic-disclaimer">La correction d'une copie photographiée est une fonctionnalité Premium. Une photo n'est transmise qu'après validation de l'envoi.</p>
+      </article>
+      <article class="panel exam-notes-panel"><div class="panel-head"><div><div class="eyebrow">CARNET DE TRAVAIL</div><h3>Mes notes sur cet examen</h3></div><span class="subtle">5 pages maximum · local</span></div><div id="examNotebook"></div></article>
+    </section>
+    <section class="view" id="view-colles">
+      <div class="study-subview-back"><button type="button" class="course-back" data-study-back>← Retour à Exercices</button></div>
+      <div class="page-intro"><div class="eyebrow">PRÉPARATION ORALE</div><h1>Colles</h1><p>Entraîne-toi à exposer une définition, démontrer un résultat et résoudre un exercice au tableau avec une rigueur de prépa.</p></div>
+      <article class="panel colle-generator">
+        <div class="eyebrow">SUJET DE COLLE</div><h3>Une colle structurée, niveau Sup ou Spé</h3>
+        <div class="exam-controls">
+          <label>Année<select id="colleLevel"><option>Sup</option><option>Spé</option></select></label>
+          <label>Thème<select id="colleTheme"><option>Mixte</option><option>Analyse</option><option>Algèbre</option><option>Probabilités</option></select></label>
+          <label>Durée<select id="colleDuration"><option value="20">20 min</option><option value="30">30 min</option><option value="40">40 min</option></select></label>
+        </div>
+        <button class="btn primary" id="generateColle" type="button">Générer une colle</button>
+        <div id="colleSubject" class="colle-subject" hidden></div>
+      </article>
+      <article class="panel"><div class="panel-head"><div><div class="eyebrow">PRÉPARATION</div><h3>Ton brouillon de colle</h3></div><span class="subtle">5 pages maximum</span></div><div id="colleNotebook"></div><label class="exam-answer-label" for="colleAnswer">Réponse orale / démonstration rédigée</label><textarea id="colleAnswer" rows="5" placeholder="Structure ta réponse, écris les hypothèses et annonce les théorèmes…"></textarea><button class="btn ghost" id="submitColle" type="button">Faire analyser ma réponse</button></article>
+    </section>
+    <section class="view" id="view-tutor">
+      <div class="page-intro"><div class="eyebrow">ASSISTANT PÉDAGOGIQUE</div><h1>Le tuteur IA</h1><p>Il ne fait pas le travail à ta place : il t'aide à construire le raisonnement.</p></div>
+      <div class="tutor-layout"><div class="panel tutor-panel"><div class="tutor-header"><div class="tutor-avatar">✳</div><div><b>MathEvo Tutor</b><small><span class="online-dot"></span> Service IA configuré</small></div><button class="text-btn" id="clearChat">Nouvelle discussion</button></div><div class="mode-tabs" id="tutorModes"><button class="mode active" data-mode="tutor">Tuteur guidé</button><button class="mode" data-mode="concept">Expliquer une notion</button><button class="mode" data-mode="exam">Mode examen</button><button class="mode" data-mode="proof_review">Analyser ma preuve</button></div><div class="chat" id="chat"><div class="chat-welcome"><span>✳</span><h3>Sur quoi travailles-tu ?</h3><p>Décris ton blocage, colle une démonstration ou joins une photo de ta copie.</p></div></div><div class="chat-composer" id="chatComposer"><div class="chat-attachment-row"><label class="upload-btn" for="tutorImage"><span class="attach-icon">＋</span> Joindre une photo ou un sujet PDF (2 pages max)</label><input type="file" id="tutorImage" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" hidden><span id="uploadName" class="subtle">Aucune image jointe</span></div><div class="chat-compose"><textarea id="chatInput" rows="2" placeholder="Pose ta question, partage ton raisonnement…"></textarea><button class="send-button" id="sendChat" type="button" aria-label="Envoyer le message" title="Envoyer"><span>↑</span></button></div><div class="compose-footer"><span>↵ Envoyer</span><span>⇧ + ↵ pour aller à la ligne</span></div></div><div class="status-line" id="tutorStatus" aria-live="polite">Le tuteur IA est prêt à t'accompagner.</div></div><aside class="panel tutor-tips"><div class="eyebrow">POUR MIEUX APPRENDRE</div><h3>Comment utiliser le tuteur ?</h3><div class="tip"><b>01</b><p>Montre ce que tu as déjà essayé, même si ce n'est pas terminé.</p></div><div class="tip"><b>02</b><p>Demande un indice précis plutôt que la solution complète.</p></div><div class="tip"><b>03</b><p>Vérifie chaque étape et reformule le résultat avec tes mots.</p></div><div class="privacy-note">◎ La progression reste sur cet appareil. Si tu utilises le tuteur IA, tes messages et pièces jointes sont transmis au Worker pour traitement. <a href="privacy.html">Voir la politique de confidentialité</a>.</div></aside></div>
+    </section>
+
+    <section class="view" id="view-visuals">
+      <div class="page-intro"><div class="eyebrow">MATHÉMATIQUES EN MOUVEMENT</div><h1>Laboratoire visuel</h1><p>Des expériences interactives guidées pour comprendre les objets mathématiques, étape par étape. Change les paramètres, observe les phénomènes et relie l'image aux formules.</p></div>
+      <div class="visual-library" id="visualLibrary">
+        <div id="visualThemes" class="course-themes">
+          <button class="course-theme-card" type="button" data-visual-category="Analyse"><span class="course-theme-symbol">∫</span><span><b>Analyse</b><small>Suites, limites, continuité, dérivation, intégration et fonctions…</small></span><i>Explorer →</i></button>
+          <button class="course-theme-card" type="button" data-visual-category="Algèbre"><span class="course-theme-symbol">∑</span><span><b>Algèbre</b><small>Déterminants, espaces vectoriels, valeurs propres et diagonalisation…</small></span><i>Explorer →</i></button>
+        </div>
+        <div id="visualLevelsView" hidden>
+          <button class="course-back" id="visualBackThemes" type="button">← Analyse et Algèbre</button>
+          <div class="course-list" id="visualLevelList"></div>
+        </div>
+        <div id="visualCardsView" hidden>
+          <button class="course-back" id="visualBackLevels" type="button">← Choisir un niveau</button>
+          <div class="course-list" id="visualChapterList"></div>
+        </div>
+        <div id="visualizationsView" hidden>
+          <button class="course-back" id="visualBackChapters" type="button">← Retour aux thèmes</button>
+          <div class="course-themes" id="visualCards"></div>
+        </div>
+      </div>
+      <div id="visualDetail" hidden>
+        <div class="visual-detail-top"><button class="course-back" id="visualBackCards" type="button">← Retour aux visualisations</button><div><div class="eyebrow" id="visualDetailMeta">LABORATOIRE VISUEL</div><h2 id="visualDetailTitle">Visualisation</h2></div></div>
+      <div id="diagSpecialLab" hidden>
+      <section class="diag-lab panel" id="diagonalizationLab">
+        <div class="diag-heading"><div><div class="eyebrow">FOCUS ALGÈBRE · COMPRENDRE EN PROFONDEUR</div><h2>La diagonalisation, rendue visible</h2><p>Trois expériences guidées. Modifie les paramètres, observe ce qui change et formule ce qui reste invariant.</p></div><span class="diag-pill">LABO INTERACTIF</span></div>
+        <div class="diag-tabs" role="tablist" aria-label="Expériences sur la diagonalisation">
+          <button class="diag-tab active" type="button" data-diag-tab="det">01 · Déterminant</button>
+          <button class="diag-tab" type="button" data-diag-tab="poly">02 · Polynôme caractéristique</button>
+          <button class="diag-tab" type="button" data-diag-tab="basis">03 · Matrices semblables</button>
+        </div>
+        <div class="diag-workspace">
+          <div class="diag-visual"><canvas id="diagCanvas" width="1000" height="520" aria-label="Visualisation interactive de la diagonalisation"></canvas><div class="diag-canvas-note" id="diagCanvasNote">La grille est transformée par une matrice : observe son aire orientée.</div></div>
+          <aside class="diag-explain"><div class="eyebrow" id="diagKicker">GÉOMÉTRIE DU DÉTERMINANT</div><h3 id="diagTitle">Le déterminant mesure le facteur d'aire</h3><p id="diagText">Une matrice transforme le carré unité en parallélogramme. Son aire vaut la valeur absolue du déterminant ; le signe indique l'orientation.</p><div class="diag-equation" id="diagEquation">det(A) = ad − bc</div><div class="diag-observation"><b>À retenir</b><span id="diagTakeaway">Si det(A)=0, le parallélogramme s'aplatit : les colonnes deviennent dépendantes et A n'est pas inversible.</span></div></aside>
+        </div>
+        <div class="diag-controls" id="diagControls">
+          <label for="diagSlider" id="diagSliderLabel">Coefficient de cisaillement</label><input id="diagSlider" type="range" min="-1.5" max="1.5" step="0.05" value="0.5"><strong id="diagSliderValue">0,50</strong>
+        </div>
+        <div class="diag-question" id="diagQuestion"><b>Question active</b><span>Que devient l'aire lorsque tu modifies le cisaillement ?</span></div>
+      </section>
+      <section class="diag-manim panel">
+        <div><div class="eyebrow">MANIM · FILM PÉDAGOGIQUE LENT</div><h2>De la transformation à la base propre</h2><p>Une animation progressive qui construit le raisonnement : action de A, directions propres, polynôme caractéristique, changement de base et diagonalisation.</p></div>
+        <video class="diag-video" controls playsinline preload="metadata" poster="assets/icon.svg"><source src="assets/manim/diagonalization_journey.mp4" type="video/mp4"></video>
+        <div class="diag-video-caption"><span>4K · 60 images/s · rythme volontairement lent</span><span>Conseil : commence à 0,75× et mets en pause après chaque étape.</span></div>
+      </section>
+      </div>
+      <div id="genericVisualLab" hidden>
+      <div class="lab-shell panel">
+        <div class="lab-toolbar">
+          <div class="lab-select-group"><label for="labType">Expérience mathématique</label><select id="labType"><optgroup label="Analyse"><option value="sequence" selected>Convergence d’une suite</option><option value="limit">Limite d’une fonction</option><option value="continuity">Continuité</option><option value="derivative">Dérivée : sécante et tangente</option><option value="integral">Intégrale et sommes de Riemann</option><option value="taylor">Développement limité de exp</option><option value="fourier">Série de Fourier</option></optgroup><optgroup label="Algèbre et géométrie"><option value="trig">Cercle trigonométrique</option><option value="injectivity">Injectivité</option><option value="determinant">Déterminant et aire</option><option value="schmidt">Gram–Schmidt</option><option value="eigen">Valeurs propres et directions</option></optgroup><optgroup label="Visualisations 3D"><option value="surface3d">Surfaces : fonctions de deux variables</option><option value="complex3d">Exponentielle complexe : hélice 3D</option></optgroup></select></div>
+          <div class="lab-select-group" id="surfaceFunctionWrap" hidden><label for="surfaceFunction">Fonction à représenter</label><select id="surfaceFunction"><option value="paraboloid">Paraboloïde · x² + y²</option><option value="saddle">Selle · x² − y²</option><option value="wave">Surface ondulée · sin(x) cos(y)</option><option value="gaussian">Gaussienne · e⁻⁽ˣ²⁺ʸ²⁾</option></select></div>
+          <button class="btn primary lab-animate" id="labAnimate" type="button" hidden>▶ Animer</button>
+        </div>
+        <div class="lab-canvas-wrap"><canvas id="labCanvas" width="1100" height="560" aria-label="Visualisation mathématique interactive"></canvas><div class="lab-legend" id="labLegend"></div></div>
+        <div class="lab-controls"><div class="lab-control-label"><label id="labSliderLabel" for="labSlider">Paramètre</label><strong id="labValue">0,70</strong></div><input type="range" id="labSlider" min="-2" max="2" step="0.05" value="0.7"><p id="labCaption" class="lab-caption"></p><div id="labExtraControls" class="lab-extra-controls"></div></div>
+        <div class="lab-formula" id="labFormula"></div>
+        <div class="lab-learning panel" id="labLearning" aria-live="polite">
+          <div class="eyebrow">POUR COMPRENDRE, PAS SEULEMENT REGARDER</div>
+          <h3 id="labLearningTitle">Ce que tu dois observer</h3>
+          <p id="labLearningText">Manipule le paramètre, puis relie le mouvement du dessin à la définition mathématique.</p>
+          <div class="lab-learning-question"><b>Question active</b><span id="labQuestion">Qu'est-ce qui change ? Qu'est-ce qui reste invariant ?</span></div>
+          <div class="lab-learning-steps" id="labSteps"></div>
+        </div>
+      </div>
+      <div class="lab-insight-grid">
+        <article class="panel"><span class="lab-insight-icon">↗</span><h3>Manipule</h3><p>Fais varier un paramètre à la fois pour identifier son effet sur l'objet mathématique.</p></article>
+        <article class="panel"><span class="lab-insight-icon">◎</span><h3>Observe</h3><p>Repère les invariants, les limites, les symétries et les changements de comportement.</p></article>
+        <article class="panel"><span class="lab-insight-icon">∴</span><h3>Formalise</h3><p>Relie ce que tu vois à une définition, une propriété ou une démonstration.</p></article>
+      </div>
+      </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-animations">
+      <div class="page-intro"><div class="eyebrow">STUDIO VISUEL · MANIM</div><h1>Animations mathématiques</h1><p>Des visualisations cinématiques haute résolution pour rendre visibles les mécanismes derrière les formules. Choisis une expérience, observe, puis relie le mouvement au raisonnement.</p></div>
+      <div class="manim-library-layout">
+        <div class="manim-library-grid">
+          <button class="manim-card active" type="button" data-manim="euler">
+            <span class="manim-card-kicker">ALGÈBRE · NOMBRES COMPLEXES</span><strong>Exponentielle complexe</strong><span class="manim-card-formula">e^{i\theta}=\cos\theta+i\sin\theta</span><small>Du cercle unité à l'hélice : rotation, projections et module constant.</small><i>Explorer l'animation →</i>
+          </button>
+          <button class="manim-card" type="button" data-manim="derivative">
+            <span class="manim-card-kicker">ANALYSE · DÉRIVATION</span><strong>De la sécante à la tangente</strong><span class="manim-card-formula">f'(a)=\lim_{h\to0}\frac{f(a+h)-f(a)}h</span><small>Regarde le taux de variation moyen devenir une pente instantanée.</small><i>Explorer l'animation →</i>
+          </button>
+          <button class="manim-card" type="button" data-manim="fourier">
+            <span class="manim-card-kicker">ANALYSE · SÉRIES</span><strong>La naissance d'un signal</strong><span class="manim-card-formula">S_N(x)=\sum_{n=0}^{N-1}\frac{\sin((2n+1)x)}{2n+1}</span><small>Les harmoniques s'additionnent et reconstruisent progressivement un signal carré.</small><i>Explorer l'animation →</i>
+          </button>
+          <button class="manim-card" type="button" data-manim="integral">
+            <span class="manim-card-kicker">ANALYSE · INTÉGRATION</span><strong>Approcher l'aire</strong><span class="manim-card-formula">\int_0^b x^2\,dx</span><small>Les rectangles de Riemann se raffinent jusqu'à l'aire sous la courbe.</small><i>Explorer l'animation →</i>
+          </button>
+          <button class="manim-card" type="button" data-manim="epsilon">
+            <span class="manim-card-kicker">ANALYSE · CONVERGENCE</span><strong>La définition ε-N</strong><span class="manim-card-formula">∀ε&gt;0, ∃N, n≥N ⇒ |uₙ−ℓ|&lt;ε</span><small>Visualise le rang à partir duquel tous les termes restent dans le voisinage de la limite.</small><i>Explorer l'animation →</i>
+          </button>
+          <button class="manim-card" type="button" data-manim="gram">
+            <span class="manim-card-kicker">ALGÈBRE · ORTHOGONALISATION</span><strong>Gram–Schmidt en géométrie</strong><span class="manim-card-formula">v₂ = projᵥ₁(v₂) + w₂</span><small>Observe la projection parallèle et le résidu orthogonal qui construit le nouveau vecteur.</small><i>Explorer l'animation →</i>
+          </button>
+        </div>
+        <article class="manim-viewer panel">
+          <div class="manim-viewer-head"><div><div class="eyebrow" id="manimActiveKicker">ALGÈBRE · NOMBRES COMPLEXES</div><h2 id="manimActiveTitle">Exponentielle complexe</h2></div><span class="manim-quality">EXPÉRIENCES MANIM</span></div>
+          <div class="manim-stage">
+            <video id="manimVideo" class="manim-video" controls playsinline preload="metadata">
+              <source src="assets/manim/euler_helix.mp4" type="video/mp4">
+            </video>
+          </div>
+          <div class="manim-playback"><span>Vitesse de lecture</span><div><button type="button" data-manim-rate="0.5">0,5×</button><button type="button" data-manim-rate="0.75">0,75×</button><button type="button" data-manim-rate="1" class="active">1×</button><button type="button" data-manim-rate="1.25">1,25×</button></div></div>
+          <div class="manim-viewer-equation" id="manimActiveEquation">\\(e^{i\\theta}=\\cos\\theta+i\\sin\\theta\\)</div>
+          <p class="manim-viewer-description" id="manimActiveDescription">Le mouvement sur le cercle unité donne les parties réelle et imaginaire. L'ajout du temps comme troisième coordonnée transforme la rotation en hélice.</p>
+          <div class="manim-viewer-footer"><span>Lecture vidéo adaptative · commandes natives du lecteur</span><span>Conçue pour observer les étapes, pas seulement le résultat.</span></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="view" id="view-review">
+      <div class="page-intro"><div class="eyebrow">ENTRAÎNEMENT ET MÉMORISATION</div><h1>Révisions</h1><p>Choisis un domaine, puis ton niveau. Travaille tes automatismes ou consolide les définitions et résultats essentiels.</p></div>
+      <div id="reviewThemes" class="course-themes">
+        <button class="course-theme-card" type="button" data-review-category="Analyse"><span class="course-theme-symbol">∫</span><span><b>Analyse</b><small>Limites, continuité, dérivation, intégration, suites et séries…</small></span><i>→</i></button>
+        <button class="course-theme-card" type="button" data-review-category="Algèbre"><span class="course-theme-symbol">∑</span><span><b>Algèbre</b><small>Espaces vectoriels, matrices, applications linéaires, complexes…</small></span><i>→</i></button>
+      </div>
+      <div id="reviewTopicsView" hidden>
+        <button class="course-back" id="reviewBackThemes">← Analyse et Algèbre</button>
+        <div class="course-list" id="reviewLevelList"></div>
+        <div id="reviewModeList" class="course-themes" hidden></div>
+      </div>
+      <div class="review-layout" id="reviewSession" hidden><article class="panel review-main" id="reviewCard"></article><aside class="panel review-side"><div class="eyebrow">TA SÉANCE</div><h3>Travail actif</h3><p>Essaie de répondre sans regarder la correction. Évalue ensuite honnêtement ton niveau pour consolider ce qui reste fragile.</p><div class="review-intervals"><span>Automatismes <b>Réponse rapide</b></span><span>Mémorisation <b>Répétition espacée</b></span></div><button class="btn ghost" id="reviewBackModes">← Changer de mode</button></aside></div>
+    </section>
+    <section class="view" id="view-progress">
+      <div class="page-intro"><div class="eyebrow">MESURE DE LA MAÎTRISE</div><h1>Ta progression</h1><p>La maîtrise se construit par la compréhension, l'application et la capacité à raisonner seul.</p></div>
+      <div class="progress-grid"><article class="panel"><div class="eyebrow">VUE GLOBALE</div><div class="big-progress" id="bigProgress">0%</div><div class="progress-track"><span id="bigProgressBar"></span></div><p class="subtle">Notions validées après plusieurs réussites indépendantes.</p></article><article class="panel"><div class="eyebrow">ACTIVITÉ</div><div class="activity-stats"><div><b id="pSolved">0</b><small>Exercices réussis</small></div><div><b id="pSessions">0</b><small>Séances terminées</small></div><div><b id="pReviews">0</b><small>Révisions effectuées</small></div></div></article></div>
+      <article class="panel mastery-panel"><div class="panel-head"><div><div class="eyebrow">PAR THÈME</div><h3>État de maîtrise des notions</h3></div></div><div id="masteryList"></div></article>
+      <article class="panel diagnostic-panel"><div class="panel-head"><div><div class="eyebrow">TON NIVEAU DE DÉPART</div><h3>Diagnostic des lacunes</h3></div><span class="diagnostic-tag">PAR COMPÉTENCE</span></div><div id="diagnosticPanel"></div></article>
+      
+      <article class="panel premium-study-panel"><div class="panel-head"><div><div class="eyebrow">MATHEVO PREMIUM</div><h3>Diagnostic et plan de progression avancé</h3></div><span class="premium-study-tag">ANALYSE PERSONNALISÉE</span></div><div id="premiumStudyPlan"></div></article>
+    </section>
+
+    <footer class="footer">MATHEVO <span>·</span> Apprendre avec exigence, progresser avec méthode. <span>·</span> <a href="landing.html">Présentation</a> <span>·</span> <a href="privacy.html">Confidentialité</a> <span>·</span> <a href="legal.html">Mentions légales</a></footer>
+  </main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<div class="account-modal" id="welcomeModal" hidden>
+  <div class="account-dialog panel welcome-dialog" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+    <div class="eyebrow">BIENVENUE SUR MATHEVO</div>
+    <h2 id="welcomeTitle">Ton espace de travail commence ici.</h2>
+    <p class="subtle">Crée ton compte ou découvre immédiatement l'application en invité.</p>
+    <form id="welcomeForm">
+      <label for="welcomeFirstName">Ton prénom</label><input id="welcomeFirstName" type="text" maxlength="40" autocomplete="given-name" required placeholder="Ex. Alex">
+      <label for="welcomeEmail">Adresse e-mail</label><input id="welcomeEmail" type="email" autocomplete="email" required placeholder="toi@exemple.fr">
+      <label for="welcomePassword">Mot de passe</label><input id="welcomePassword" type="password" minlength="8" autocomplete="new-password" required placeholder="8 caractères minimum">
+      <button class="btn primary" id="welcomeCreate" type="submit">Créer mon compte</button>
+    </form>
+    <button class="btn ghost welcome-login" id="welcomeLogin" type="button">J'ai déjà un compte</button>
+    <div class="welcome-divider"><span>ou</span></div>
+    <button class="btn secondary welcome-guest" id="welcomeGuest" type="button">Continuer en invité</button>
+    <p class="subscription-note" id="welcomeStatus" role="status">En invité, ton prénom et ta progression restent enregistrés sur cet appareil.</p>
+  </div>
+</div>
+<div class="account-modal" id="accountModal" hidden>
+  <div class="account-dialog panel" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+    <button class="account-close" id="accountClose" type="button" aria-label="Fermer">×</button>
+    <div class="eyebrow">ESPACE PERSONNEL</div><h2 id="accountTitle">Ton compte MathEvo</h2>
+    <p id="accountStatus" class="subtle">Les comptes et la synchronisation multi-appareils seront ouverts après les tests techniques. L’application reste utilisable gratuitement sans compte.</p>
+    <form id="accountForm">
+      <label for="accountEmail">Adresse e-mail</label><input id="accountEmail" type="email" autocomplete="email" required placeholder="toi@exemple.fr">
+      <label for="accountPassword">Mot de passe</label><input id="accountPassword" type="password" autocomplete="current-password" minlength="8" required placeholder="8 caractères minimum">
+      <div class="account-actions"><button class="btn primary" type="submit" id="accountSignIn">Se connecter</button><button class="btn ghost" type="button" id="accountSignUp">Créer un compte</button></div>
+    </form>
+    <div id="accountSignedIn" hidden><div class="account-profile-name"><label for="accountFirstName">Prénom affiché</label><input id="accountFirstName" type="text" maxlength="40" autocomplete="given-name" placeholder="Ton prénom"><button class="btn secondary" id="accountSaveName" type="button">Enregistrer mon prénom</button></div><p id="accountPlanStatus" class="account-plan-status">Offre gratuite</p><div class="account-actions"><button class="btn primary" id="accountUpgrade" type="button" disabled>Choisir le mensuel · 5,99 €/mois</button><button class="btn secondary" id="accountUpgradeAnnual" type="button" disabled>Choisir l'annuel · 49,99 €/an</button><button class="btn ghost" id="accountManagePlan" type="button" disabled>Abonnement indisponible</button><button class="btn ghost" id="accountSignOut" type="button">Se déconnecter</button></div></div>
+    <div class="subscription-preview">
+      <div class="eyebrow">LES OFFRES MATHEVO</div>
+      <h3>Choisis ton espace de travail</h3>
+      <div class="subscription-grid">
+        <article class="subscription-card">
+          <span class="subscription-kicker">POUR COMMENCER</span><h4>Gratuit</h4><div class="subscription-price">0 € <small>/ toujours</small></div>
+          <ul><li>Accès aux cours et fiches</li><li>Exercices et corrections</li><li>Laboratoire visuel</li><li>Progression sur cet appareil</li></ul>
+          <span class="subscription-current">Inclus pour tous</span>
+        </article>
+        <article class="subscription-card premium">
+          <span class="subscription-kicker">OFFRE PREMIUM</span><h4>Premium</h4><div class="subscription-price">5,99 € <small>/ mois</small></div><div class="subscription-price">49,99 € <small>/ an</small></div>
+          <ul><li>Tout le contenu gratuit</li><li>Parcours et statistiques avancés</li><li>Synchronisation multi-appareils</li><li>Collections d'exercices approfondies</li><li>Fonctionnalités pédagogiques exclusives</li></ul>
+          <div class="account-actions"><button class="btn primary" id="accountUpgradePreview" type="button" disabled>Choisir le mensuel · 5,99 €/mois</button><button class="btn secondary" id="accountUpgradePreviewAnnual" type="button" disabled>Choisir l'annuel · 49,99 €/an</button></div>
+        </article>
+      </div>
+      <p class="subscription-note">Deux formules au choix : 5,99 €/mois ou 49,99 €/an. Connecte-toi à ton compte pour accéder au paiement sécurisé.</p>
+    </div>
+    <div class="account-feedback">
+      <div class="eyebrow">BÊTA TEST</div><b>Donner un retour sur MathEvo</b>
+      <label for="feedbackCategory">Sujet</label><select id="feedbackCategory"><option value="bug">Bug ou problème</option><option value="cours">Cours</option><option value="exercice">Exercice / correction</option><option value="visualisation">Visualisation</option><option value="idee">Idée d'amélioration</option><option value="autre">Autre</option></select>
+      <label for="feedbackRating">Note globale</label><select id="feedbackRating"><option value="5">5 — Excellent</option><option value="4">4 — Bien</option><option value="3" selected>3 — Moyen</option><option value="2">2 — Décevant</option><option value="1">1 — Très décevant</option></select>
+      <label for="feedbackMessage">Ton retour</label><textarea id="feedbackMessage" rows="3" maxlength="4000" placeholder="Décris ce qui fonctionne, ce qui bloque ou ce que tu aimerais voir…"></textarea>
+      <button class="btn ghost" id="feedbackSend" type="button">Envoyer mon retour</button>
+    </div>
+    <p class="account-footnote">La progression reste enregistrée sur cet appareil. La synchronisation entre appareils est encore en cours de validation.</p>
+  </div>
+</div>
+  <script defer src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="config.js?v=20261120-supabase-config1"></script>
+  <script defer src="data.js?v=20261121-quality18"></script>
+  <script defer src="curriculum.js?v=20261124-complexproof1"></script>
+  <script defer src="app-notebook-tools.js?v=1"></script>
+  <script defer src="account.js?v=20261124-premiumgate1"></script>
+  <script defer src="diagonalisation.js?v=20261125-visual1"></script>
+
+<div class="theme-modal-backdrop" id="themeModal" hidden>
+  <section class="theme-modal" role="dialog" aria-modal="true" aria-labelledby="themeTitle">
+    <div class="theme-modal-head"><div><div class="eyebrow">PERSONNALISATION</div><h2 id="themeTitle">Fond de MathEvo</h2><p>Choisis une ambiance prédéfinie.</p></div><button type="button" class="theme-close" id="themeClose" aria-label="Fermer">×</button></div>
+    <div class="theme-presets" id="themePresets">
+      <button type="button" class="theme-swatch active" data-theme="default"><span style="background:radial-gradient(ellipse at 70% 0%,#1a2850,#0b1020 70%)"></span><b>Nuit</b></button>
+      <button type="button" class="theme-swatch" data-theme="ocean"><span style="background:linear-gradient(135deg,#071b2d,#123d50,#10182c)"></span><b>Océan</b></button>
+      <button type="button" class="theme-swatch" data-theme="violet"><span style="background:linear-gradient(135deg,#21143b,#39245b,#101426)"></span><b>Violet</b></button>
+      <button type="button" class="theme-swatch" data-theme="forest"><span style="background:linear-gradient(135deg,#102b27,#1c453c,#101b28)"></span><b>Forêt</b></button>
+      <button type="button" class="theme-swatch" data-theme="sunset"><span style="background:linear-gradient(135deg,#38202e,#563342,#171a30)"></span><b>Crépuscule</b></button>
+      <button type="button" class="theme-swatch" data-theme="slate"><span style="background:linear-gradient(135deg,#222b3b,#303d50,#151d2b)"></span><b>Ardoise</b></button>
+    </div>
+    <p class="theme-description">Choisis une ambiance prédéfinie pour le fond de MathEvo.</p>
+    <button type="button" class="theme-reset" id="themeReset">Réinitialiser le fond</button>
+  </section>
+</div>
+
+<style>
+/* MathEvo — sélecteur de fonds prédéfinis et barre supérieure mobile */
+.theme-description{margin:12px 0;color:#aab6ce;font-size:13px;line-height:1.5}
+@media(max-width:800px){.topbar{height:auto;min-height:64px;flex-wrap:wrap;gap:8px;padding:10px 12px}.top-actions{width:100%;min-width:0;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px;overflow:visible}.top-actions #themeOpen{flex:0 0 auto;white-space:nowrap;order:-1;margin-right:auto}.top-actions .account-button{max-width:42vw;white-space:nowrap}.breadcrumb{min-width:0;flex:1}}
+</style>
+</body>
+</html>
