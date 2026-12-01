@@ -1,5 +1,5 @@
-const CACHE = "mathevo-runtime-v81";
-const CORE = ["./", "./index.html", "./app.html", "./landing.html", "./style.css", "./app.js", "./style.css?v=20261201-notebook-tools2", "./app.js?v=20261201-notebook-tools2", "./account.js", "./config.js", "./data.js", "./curriculum.js", "./privacy.html", "./legal.html", "./manifest.webmanifest", "./assets/icon.svg"];
+const CACHE = "mathevo-runtime-v82";
+const CORE = ["./", "./index.html", "./app.html", "./landing.html", "./style.css", "./app.js", "./"+newCssPath+"?v=1", "./"+newJsPath+"?v=1", "./account.js", "./config.js", "./data.js", "./curriculum.js", "./privacy.html", "./legal.html", "./manifest.webmanifest", "./assets/icon.svg"];
 
 self.addEventListener("install", event => {
   self.skipWaiting();
