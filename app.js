@@ -571,6 +571,109 @@ function renderProofPriorities(){
  const items=Object.entries(state.proofPriorities||{}).filter(([,p])=>p?.active!==false).sort((a,b)=>(b[1].createdAt||0)-(a[1].createdAt||0));
  host.hidden=!items.length;
  if(!items.length){host.innerHTML="";return;}
+ host.innerHTML='<div class="panel-head"><div><div class="eyebrow">MATHÉVO PROOF</div><h3>Les points à retravailler en priorité</h3></div><span class="tag">SUIVI PERSONNEL</span></div>'+items.map(([id,p])=>{const t=topic(id);return t?'<div class="proof-priority-row"><div><b>'+esc(t.title)+'</b><small>'+esc(t.category)+' · Bilan du '+new Date(p.createdAt).toLocaleDateString("fr-FR")+'</small><p>'+esc(String(p.summary||"").replace(/[#*]/g," ").slice(0,190))+'</p></div><button type="button" class="btn ghost" data-proof-topic="'+esc(id)+'">Reprendre →</button></div>':""}).join("");
+ $("#proofPriorities [data-proof-topic]").forEach(button=>button.onclick=()=>{const ex=EXERCISES.find(item=>item.topic===button.dataset.proofTopic);if(ex){go("exercises");openExercise(ex.id);}else go("courses");});
+}
+function startExerciseProofReview(id){
+ const e=EXERCISES.find(item=>item.id===id);if(!e)return;
+ if(!canUsePremiumAI("MathEvo Proof"))return;
+ const answer=$("#selfAnswer")?.value.trim()||state.drafts?.[id]||"";
+ if(!answer&&!chatImage){toast("Écris ta démarche ou ajoute une photo avant l’envoi.");return;}
+ activeTutorContext={type:"proof_review_exercise",exerciseId:id,topic:e.topic,title:e.title,question:e.question,level:exerciseLevelOf(e),difficulty:e.difficulty,category:e.category,answer};
+ activeMode="proof_review";$(".mode").forEach(button=>button.classList.toggle("active",button.dataset.mode==="proof_review"));
+ $("#chatInput").value="Analyse ma copie pour l’exercice « "+e.title+" ».\n\nÉNONCÉ :\n"+e.question+"\n\nMA DÉMARCHE :\n"+(answer||"Voir la photo jointe.")+"\n\nFais un bilan structuré : ce qui est juste, première erreur ou étape non justifiée, explication précise, correction rigoureuse, erreurs à ne plus commettre et trois priorités de travail. Ne valide aucune étape sans vérifier les hypothèses.";
+ go("tutor");sendChat();
+}
+function makeExamId(){return "exam-"+Date.now();}
+async function fileToExamImage(file){
+ if(file.size>10*1024*1024)throw new Error("Fichier limité à 10 Mo.");
+ if(file.type==="application/pdf"||file.name.toLowerCase().endsWith(".pdf")){
+  if(!window.pdfjsLib)throw new Error("Le lecteur PDF n’est pas chargé. Réessaie dans quelques secondes.");
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+  const pdf=await window.pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+  if(pdf.numPages>2)throw new Error("Le sujet doit contenir 2 pages maximum.");
+  const pages=[],widths=[],heights=[];
+  for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),v=page.getViewport({scale:1.25});pages.push({page,v});widths.push(v.width);heights.push(v.height);}
+  const width=Math.max(...widths),height=heights.reduce((a,b)=>a+b,0),scale=Math.min(1,1800/width,2500/height),canvas=document.createElement("canvas");
+  canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);const ctx=canvas.getContext("2d");let y=0;
+  for(const item of pages){const v=item.page.getViewport({scale:1.25*scale});await item.page.render({canvasContext:ctx,viewport:v,transform:[1,0,0,1,0,y]}).promise;y+=v.height;}
+  return {image:canvas.toDataURL("image/jpeg",.78),pages:pdf.numPages};
+ }
+ return {image:await resizeImage(file),pages:1};
+}
+function setActiveExamSubject(payload){
+ state.activeExam={id:makeExamId(),source:payload.source||"imported",title:payload.title||"Sujet importé",subjectImage:payload.image,subjectText:payload.text||"",level:$("#examLevel")?.value||"L1",createdAt:Date.now(),pageCount:payload.pages||1};
+ state.examDraft="";const answer=$("#examAnswer");if(answer)answer.value="";
+ save();renderExamView();toast("Sujet prêt dans MathEvo.");
+}
+function renderExamView(){
+ const preview=$("#examSubjectPreview");if(preview){preview.hidden=!state.activeExam;preview.innerHTML=state.activeExam?'<div class="exam-preview-head"><b>'+esc(state.activeExam.title||"Sujet actif")+'</b><small>'+esc(state.activeExam.source==="ai"?"Sujet généré par IA":(state.activeExam.pageCount||1)+" page(s) importée(s)")+'</small></div>'+(state.activeExam.subjectImage?'<img alt="Sujet importé" src="'+state.activeExam.subjectImage+'">':"")+(state.activeExam.subjectText?'<div class="exam-generated-content">'+richText(state.activeExam.subjectText)+'</div>':"")+(state.activeExam.correction?'<details class="exam-correction"><summary>Voir le bilan et la correction IA</summary><div>'+richText(state.activeExam.correction)+'</div></details>':''):'<p class="subtle">Aucun sujet actif. Importe un sujet ou génère un examen blanc ci-dessus.</p>';if(state.activeExam?.subjectText)typeset(preview);}
+ const answer=$("#examAnswer");if(answer)answer.value=state.examDraft||"";
+ if($("#examNotebook"))renderNotebook("examNotebook","exam:"+(state.activeExam?.id||"draft"));
+}
+function renderColleView(){
+ const host=$("#colleSubject");if(host){host.hidden=!state.activeColle;host.innerHTML=state.activeColle?'<div class="eyebrow">SUJET DE COLLE · '+esc(state.activeColle.level||"Sup")+'</div><div>'+richText(state.activeColle.subject||"")+'</div>'+(state.activeColle.correction?'<details class="exam-correction"><summary>Voir l’analyse</summary><div>'+richText(state.activeColle.correction)+'</div></details>':''):'<p class="subtle">Génère un sujet pour afficher ta prochaine colle.</p>';typeset(host);}
+ if($("#colleNotebook"))renderNotebook("colleNotebook","colle:"+(state.activeColle?.id||"draft"));
+ if($("#colleAnswer"))$("#colleAnswer").value=state.colleDraft||"";
+}
+function startColle(){
+ if(!canUsePremiumAI("Les colles générées par IA"))return;
+ const level=$("#colleLevel").value,theme=$("#colleTheme").value,duration=Number($("#colleDuration").value);
+ activeMode="exam";activeTutorContext={type:"colle",level,theme,duration};
+ $(".mode").forEach(button=>button.classList.toggle("active",button.dataset.mode==="exam"));
+ $("#chatInput").value="Prépare un sujet de colle de mathématiques niveau "+level+", thème "+theme+", durée "+duration+" minutes. Le sujet doit être irréprochable, avec des énoncés non ambigus, hypothèses explicites, questions progressives, une question de cours à démontrer, un exercice principal et une relance. Donne un barème indicatif, mais ne fournis pas le corrigé. Les questions doivent correspondre à un programme de CPGE et être faisables dans le temps annoncé.";
+ go("tutor");sendChat();
+}
+function submitColle(){
+ if(!canUsePremiumAI("L’analyse IA des colles"))return;
+ const answer=$("#colleAnswer")?.value.trim()||state.colleDraft||"";
+ if(!answer){toast("Rédige ta réponse avant de demander une analyse.");return;}
+ activeMode="exam";activeTutorContext={type:"colle_correction",level:state.activeColle?.level||$("#colleLevel").value,theme:state.activeColle?.theme||$("#colleTheme").value,subject:state.activeColle?.subject||"",answer};
+ $("#chatInput").value="Évalue ma prestation orale selon les attentes d'une colle de CPGE. Voici le sujet :\n"+activeTutorContext.subject+"\n\nMa réponse :\n"+answer+"\n\nDonne un bilan précis sur le fond, la rigueur, la rédaction orale, la première erreur éventuelle, une correction rigoureuse et trois axes de progrès.";
+ go("tutor");sendChat();
+}
+
+function canUsePremiumAI(feature){
+ if(DEMO_TUTOR)return true;
+ if(window.Maths2Account?.isPremium!==true){$("#accountOpen")?.click();toast(feature+" est réservé à Premium.");return false;}
+ if(!window.Maths2Account?.accessToken){$("#accountOpen")?.click();toast("Connecte-toi à ton compte MathEvo pour utiliser l’IA.");return false;}
+ return true;
+}
+function persistStudyState(){
+ state.updatedAt=new Date().toISOString();
+ try{localStorage.setItem(KEY,JSON.stringify(state));window.Maths2Account?.scheduleSync?.();}
+ catch(error){console.warn("Sauvegarde locale impossible",error);toast("Stockage local saturé : exporte une sauvegarde et libère de l’espace.");}
+}
+function renderNotebook(hostId,key){
+ const host=$("#"+hostId);if(!host)return;
+ state.notes=state.notes||{};
+ const record=state.notes[key]||(state.notes[key]={text:"",pages:[null]});
+ if(!Array.isArray(record.pages)||!record.pages.length)record.pages=[null];
+ let page=0;
+ host.innerHTML='<div class="notebook-toolbar"><button type="button" class="btn ghost" data-note-prev>←</button><span data-note-page>Page 1 / 1</span><button type="button" class="btn ghost" data-note-next>→</button><button type="button" class="btn ghost" data-note-add>+ Page</button><button type="button" class="btn ghost" data-note-clear>Effacer la page</button></div><textarea class="notebook-text" rows="3" placeholder="Notes textuelles, idées, calculs…"></textarea><p class="notebook-help">Écris au stylet ou au doigt sur la feuille blanche. Jusqu’à 5 pages par carnet ; les notes restent sur cet appareil.</p><canvas class="notebook-canvas" width="900" height="1200" aria-label="Page de notes manuscrites"></canvas>';
+ const text=host.querySelector(".notebook-text"),canvas=host.querySelector("canvas"),ctx=canvas.getContext("2d"),status=host.querySelector("[data-note-page]");
+ text.value=record.text||"";
+ text.addEventListener("input",()=>{record.text=text.value;persistStudyState();});
+ const blankPage=()=>{ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.strokeStyle="#e7edf5";ctx.lineWidth=1;for(let y=72;y<canvas.height;y+=48){ctx.beginPath();ctx.moveTo(30,y);ctx.lineTo(canvas.width-30,y);ctx.stroke();}};
+ const savePage=()=>{record.pages[page]=canvas.toDataURL("image/jpeg",.62);persistStudyState();};
+ const restore=()=>{blankPage();const data=record.pages[page];if(typeof data==="string"&&data.startsWith("data:image/")){const img=new Image();img.onload=()=>ctx.drawImage(img,0,0,canvas.width,canvas.height);img.src=data;}status.textContent="Page "+(page+1)+" / "+record.pages.length;host.querySelector("[data-note-prev]").disabled=page===0;host.querySelector("[data-note-next]").disabled=page>=record.pages.length-1;host.querySelector("[data-note-add]").disabled=record.pages.length>=5;};
+ let drawing=false,last=null;
+ const point=event=>{const rect=canvas.getBoundingClientRect();return {x:(event.clientX-rect.left)*canvas.width/rect.width,y:(event.clientY-rect.top)*canvas.height/rect.height};};
+ canvas.addEventListener("pointerdown",event=>{if(event.button!==0&&event.pointerType==="mouse")return;drawing=true;last=point(event);canvas.setPointerCapture(event.pointerId);ctx.beginPath();ctx.arc(last.x,last.y,2.1,0,Math.PI*2);ctx.fillStyle="#152033";ctx.fill();});
+ canvas.addEventListener("pointermove",event=>{if(!drawing)return;const p=point(event);ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(p.x,p.y);ctx.strokeStyle="#152033";ctx.lineWidth=3.2;ctx.lineCap="round";ctx.lineJoin="round";ctx.stroke();last=p;});
+ const finish=()=>{if(!drawing)return;drawing=false;last=null;savePage();};
+ ["pointerup","pointercancel","lostpointercapture"].forEach(name=>canvas.addEventListener(name,finish));
+ host.querySelector("[data-note-prev]").onclick=()=>{if(page>0){savePage();page--;restore();}};
+ host.querySelector("[data-note-next]").onclick=()=>{if(page<record.pages.length-1){savePage();page++;restore();}};
+ host.querySelector("[data-note-add]").onclick=()=>{if(record.pages.length>=5)return;savePage();record.pages.push(null);page=record.pages.length-1;restore();persistStudyState();};
+ host.querySelector("[data-note-clear]").onclick=()=>{if(confirm("Effacer le contenu de cette page ?")){record.pages[page]=null;blankPage();persistStudyState();}};
+ restore();
+}
+function renderProofPriorities(){
+ const host=$("#proofPriorities");if(!host)return;
+ const items=Object.entries(state.proofPriorities||{}).filter(([,p])=>p?.active!==false).sort((a,b)=>(b[1].createdAt||0)-(a[1].createdAt||0));
+ host.hidden=!items.length;
+ if(!items.length){host.innerHTML="";return;}
  host.innerHTML='<div class="panel-head"><div><div class="eyebrow">MATHEVO PROOF</div><h3>Les points à retravailler en priorité</h3></div><span class="tag">SUIVI PERSONNEL</span></div>'+items.map(([id,p])=>{const t=topic(id);return t?'<div class="proof-priority-row"><div><b>'+esc(t.title)+'</b><small>'+esc(t.category)+' · Bilan du '+new Date(p.createdAt).toLocaleDateString("fr-FR")+'</small><p>'+esc(String(p.summary||"").replace(/[#*]/g," ").slice(0,190))+'</p></div><button type="button" class="btn ghost" data-proof-topic="'+esc(id)+'">Reprendre →</button></div>':""}).join("");
  $("#proofPriorities [data-proof-topic]").forEach(button=>button.onclick=()=>{const ex=EXERCISES.find(item=>item.topic===button.dataset.proofTopic);if(ex){go("exercises");openExercise(ex.id);}else go("courses");});
 }
