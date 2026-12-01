@@ -6,7 +6,7 @@ const KEY="maths4_studio_v1";
 const blank=()=>({mastered:[],solved:[],attempts:{},reviews:{},cardReviews:{},drafts:{},notes:{},proofReviews:[],proofPriorities:{},activeExam:null,diagnostic:null,examDraft:"",sessions:0,reviewCount:0,lastDay:"",streak:0,colleCursor:0});
 let state=(()=>{try{return {...blank(),...JSON.parse(localStorage.getItem(KEY)||"{}")}}catch{return blank()}})();
 let reviewQualityByTopic={};
-let activeTopic=null,activeCourseCategory=null,activeCourseLevel=null,activeExercise=null,activeExerciseCategory=null,activeExerciseLevel=null,activeExerciseTopic=null,activeExerciseDifficulty=null,activeVisualCategory=null,activeVisualLevel=null,activeVisualChapter=null,activeVisualId=null,activeMode="tutor",chatHistory=[],chatImage=null,activeTutorContext=null,reviewQueue=[],reviewIndex=0,reviewFlipped=false,activeReviewCategory=null,activeReviewLevel=null,activeReviewMode=null,pendingExamSubjectImage=null,pendingExamSubjectText="",pendingExamSubjectTitle="";
+let activeTopic=null,activeCourseCategory=null,activeCourseLevel=null,activeExercise=null,activeExerciseCategory=null,activeExerciseLevel=null,activeExerciseTrack=null,activeExerciseTopic=null,activeExerciseDifficulty=null,activeVisualCategory=null,activeVisualLevel=null,activeVisualChapter=null,activeVisualId=null,activeMode="tutor",chatHistory=[],chatImage=null,activeTutorContext=null,reviewQueue=[],reviewIndex=0,reviewFlipped=false,activeReviewCategory=null,activeReviewLevel=null,activeReviewMode=null,pendingExamCopyImage=null;
 let progressSyncTimer=null;
 const save=()=>{state.updatedAt=new Date().toISOString();localStorage.setItem(KEY,JSON.stringify(state));renderDashboard();if(window.Maths2Account?.sync){clearTimeout(progressSyncTimer);progressSyncTimer=setTimeout(()=>window.Maths2Account.sync(),1200);}};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -246,7 +246,8 @@ function renderTopic(id){
  if(visual)$("#topicVisual").onclick=()=>{const entry=VISUAL_CATALOG.find(v=>v.id===visual);if(entry){activeVisualCategory=entry.category;activeVisualLevel=entry.level;activeVisualChapter=entry.chapter;go("visuals");openVisual(visual)}else{go("visuals")}};
  typeset($("#courseDetail"));
 }
-function exerciseLevelOf(e){const t=topic(e.topic);const raw=t?.level==="Prépa"?"Prépa":(e.level||courseLevelOf(t||{}));return raw==="Prépa"?"Approfondissement":raw==="Lycée"?"Terminale":raw;}
+function exerciseLevelOf(e){const t=topic(e.topic);const raw=t?.level==="Prépa"?"Prépa":(e.level||courseLevelOf(t||{}));return raw==="Lycée"?"Terminale":raw;}
+function exerciseTrackMatches(e,track){const level=topic(e.topic)?.level||e.level;if(track==="Sup")return level==="L1"||level==="Prépa";if(track==="Spé")return level==="L2"||level==="Prépa";return exerciseLevelOf(e)===track;}
 function renderExercises(){
  const q=$("#exerciseSearch").value.toLowerCase(),diff=activeExerciseDifficulty;
  const themes=$("#exerciseThemes"),topicsView=$("#exerciseTopicsView"),detail=$("#exerciseWorkspace"),levelList=$("#exerciseTopicList");
@@ -256,23 +257,31 @@ function renderExercises(){
  const inCategory=EXERCISES.filter(e=>e.category===activeExerciseCategory);
  if(!activeExerciseLevel){
   levelList.hidden=false;detail.hidden=true;topicsView.classList.remove("exercise-level-selected");
-  const levels=[{name:"Terminale",desc:"Lycée · Spécialité mathématiques",icon:"🎓"},{name:"L1",desc:"Université · Licence 1",icon:"∑"},{name:"L2",desc:"Université · Licence 2",icon:"∂"},{name:"Approfondissement",desc:"Notions de niveau prépa et prolongements",icon:"↗"}].filter(level=>inCategory.some(e=>exerciseLevelOf(e)===level.name));
+  const levels=[{name:"Terminale",desc:"Lycée · Spécialité mathématiques",icon:"🎓"},{name:"L1",desc:"Université · Licence 1",icon:"∑"},{name:"L2",desc:"Université · Licence 2",icon:"∂"},{name:"Prépa",desc:"Classes préparatoires · Sup puis Spé",icon:"↗"}].filter(level=>level.name==="Prépa"||inCategory.some(e=>exerciseLevelOf(e)===level.name));
   levelList.innerHTML='<div class="exercise-level-intro"><b>Choisis ton niveau d\'études</b><span>'+esc(activeExerciseCategory)+'</span></div>'+levels.map(l=>{
-   const count=inCategory.filter(e=>exerciseLevelOf(e)===l.name).length;
+   const count=l.name==="Prépa"?inCategory.filter(e=>["L1","L2","Prépa"].includes(topic(e.topic)?.level||e.level)).length:inCategory.filter(e=>exerciseLevelOf(e)===l.name).length;
    return `<button type="button" class="course-theme-card exercise-level-card" data-ex-level="${l.name}"><span class="course-theme-symbol">${l.icon}</span><span><b>${l.name}</b><small>${l.desc}</small></span><i>${count?count+" exercices":"Contenu à venir"} →</i></button>`;
   }).join("");
-  $$("[data-ex-level]").forEach(b=>b.onclick=()=>{activeExerciseLevel=b.dataset.exLevel;activeExerciseDifficulty=null;activeExercise=null;$("#exerciseSearch").value="";renderExercises();animateContent(levelList)});
+  $$("[data-ex-level]").forEach(b=>b.onclick=()=>{activeExerciseLevel=b.dataset.exLevel;activeExerciseTrack=null;activeExerciseDifficulty=null;activeExercise=null;$("#exerciseSearch").value="";renderExercises();animateContent(levelList)});
+  return;
+ }
+ if(activeExerciseLevel==="Prépa"&&!activeExerciseTrack){
+  levelList.hidden=false;detail.hidden=true;topicsView.classList.remove("exercise-level-selected");
+  const years=[{name:"Sup",desc:"Socle L1 renforcé et premiers approfondissements",icon:"Ⅰ"},{name:"Spé",desc:"Méthodes avancées et préparation aux concours",icon:"Ⅱ"}];
+  levelList.innerHTML='<button type="button" class="course-back" data-ex-prepa-back>← Choisir un niveau</button><div class="exercise-level-intro"><b>Choisis ton année de prépa</b><span>'+esc(activeExerciseCategory)+' · Prépa</span></div>'+years.map(y=>{const count=inCategory.filter(e=>exerciseTrackMatches(e,y.name)).length;return '<button type="button" class="course-theme-card exercise-level-card" data-ex-track="'+y.name+'"><span class="course-theme-symbol">'+y.icon+'</span><span><b>'+y.name+'</b><small>'+y.desc+'</small></span><i>'+count+' exercices →</i></button>';}).join("");
+  levelList.querySelector("[data-ex-prepa-back]").onclick=()=>{activeExerciseLevel=null;activeExerciseTrack=null;activeExercise=null;renderExercises();};
+  $$("[data-ex-track]").forEach(button=>button.onclick=()=>{activeExerciseTrack=button.dataset.exTrack;activeExercise=null;activeExerciseDifficulty=null;renderExercises();animateContent(levelList);});
   return;
  }
  if(!diff){
   levelList.hidden=false;detail.hidden=true;topicsView.classList.remove("exercise-level-selected");
   const levels=[{name:"Facile",desc:"Consolider les méthodes et les notions fondamentales",icon:"Ⅰ"},{name:"Intermédiaire",desc:"Combiner plusieurs propriétés et structurer le raisonnement",icon:"Ⅱ"},{name:"Avancé",desc:"Résoudre des problèmes plus exigeants et approfondir",icon:"Ⅲ"}];
-  const levelTopicIds=[...new Set(inCategory.filter(e=>exerciseLevelOf(e)===activeExerciseLevel).map(e=>e.topic))],knownScores=levelTopicIds.map(id=>topicDiagnosticScore(id)).filter(v=>v!==null),average=knownScores.length?knownScores.reduce((a,b)=>a+b,0)/knownScores.length:null,recommended=average===null?"Facile":average<.4?"Facile":average<.78?"Intermédiaire":"Avancé";
-  levelList.innerHTML='<button type="button" class="course-back" data-ex-level-back>← Choisir un niveau</button><div class="exercise-level-intro"><b>Choisis la difficulté</b><span>'+esc(activeExerciseCategory)+' · '+esc(activeExerciseLevel)+'</span></div><div class="adaptive-recommendation">✦ Niveau conseillé selon tes résultats : <b>'+recommended+'</b>. Il évoluera avec tes progrès.</div>'+levels.map(l=>{
-   const count=inCategory.filter(e=>exerciseLevelOf(e)===activeExerciseLevel&&e.difficulty===l.name).length;
+  const levelTopicIds=[...new Set(inCategory.filter(e=>activeExerciseLevel==="Prépa"?exerciseTrackMatches(e,activeExerciseTrack):exerciseLevelOf(e)===activeExerciseLevel).map(e=>e.topic))],knownScores=levelTopicIds.map(id=>topicDiagnosticScore(id)).filter(v=>v!==null),average=knownScores.length?knownScores.reduce((a,b)=>a+b,0)/knownScores.length:null,recommended=average===null?"Facile":average<.4?"Facile":average<.78?"Intermédiaire":"Avancé";
+  levelList.innerHTML='<button type="button" class="course-back" data-ex-level-back>← Choisir un niveau</button><div class="exercise-level-intro"><b>Choisis la difficulté</b><span>'+esc(activeExerciseCategory)+' · '+esc(activeExerciseTrack||activeExerciseLevel)+'</span></div><div class="adaptive-recommendation">✦ Niveau conseillé selon tes résultats : <b>'+recommended+'</b>. Il évoluera avec tes progrès.</div>'+levels.map(l=>{
+   const count=inCategory.filter(e=>(activeExerciseLevel==="Prépa"?exerciseTrackMatches(e,activeExerciseTrack):exerciseLevelOf(e)===activeExerciseLevel)&&e.difficulty===l.name).length;
    return `<button type="button" class="course-theme-card exercise-level-card" data-ex-diff="${l.name}"><span class="course-theme-symbol">${l.icon}</span><span><b>${l.name}</b><small>${l.desc}</small></span><i>${count} exercices →</i></button>`;
   }).join("");
-  const back=levelList.querySelector("[data-ex-level-back]");back.onclick=()=>{activeExerciseLevel=null;activeExercise=null;renderExercises();animateContent(levelList)};
+  const back=levelList.querySelector("[data-ex-level-back]");back.onclick=()=>{if(activeExerciseLevel==="Prépa"&&activeExerciseTrack){activeExerciseTrack=null;activeExercise=null;renderExercises();return;}activeExerciseLevel=null;activeExerciseTrack=null;activeExercise=null;renderExercises();animateContent(levelList)};
   $$("[data-ex-diff]").forEach(b=>b.onclick=()=>{activeExerciseDifficulty=b.dataset.exDiff;activeExercise=null;$("#exerciseSearch").value="";renderExercises();animateContent($("#exerciseList"))});
   return;
  }
@@ -287,15 +296,15 @@ function renderExercises(){
   return;
  }
  levelList.hidden=true;detail.hidden=false;topicsView.classList.add("exercise-level-selected");
- $("#exerciseTopicHeading").textContent=activeExerciseCategory+" · "+activeExerciseLevel+" · "+diff;
- const list=inCategory.filter(e=>exerciseLevelOf(e)===activeExerciseLevel&&e.difficulty===diff&&(!q||(e.title+" "+e.question+" "+(topic(e.topic)?.title||"")).toLowerCase().includes(q))).sort((a,b)=>topicPriority(a.topic)-topicPriority(b.topic));
+ $("#exerciseTopicHeading").textContent=activeExerciseCategory+" · "+(activeExerciseTrack||activeExerciseLevel)+" · "+diff;
+ const list=inCategory.filter(e=>(activeExerciseLevel==="Prépa"?exerciseTrackMatches(e,activeExerciseTrack):exerciseLevelOf(e)===activeExerciseLevel)&&e.difficulty===diff&&(!q||(e.title+" "+e.question+" "+(topic(e.topic)?.title||"")).toLowerCase().includes(q))).sort((a,b)=>topicPriority(a.topic)-topicPriority(b.topic));
  $("#exerciseList").innerHTML=list.map(e=>`<button class="exercise-item ${activeExercise===e.id?"selected":""}" data-ex="${e.id}"><span class="difficulty ${e.difficulty.toLowerCase()}">${e.difficulty}</span><b>${esc(e.title)}</b><small>${esc(topic(e.topic)?.title||"")}</small><i>${state.solved.includes(e.id)?"✓":"→"}</i></button>`).join("")||'<p class="subtle">Aucun exercice disponible à ce niveau pour le moment.</p>';
  $(".exercise-layout").classList.toggle("exercise-open",!!activeExercise);
  $$("#exerciseList [data-ex]").forEach(b=>b.onclick=()=>openExercise(b.dataset.ex));
  if(activeExercise&&list.some(e=>e.id===activeExercise))renderExercise(activeExercise);
  else if(!activeExercise)$("#exerciseDetail").innerHTML='<div class="empty-state"><span>⌘</span><h3>Choisis un exercice</h3><p>Les exercices de niveau '+esc(diff.toLowerCase())+' apparaissent ici.</p></div>';
 }
-function openExercise(id){const e=EXERCISES.find(x=>x.id===id);if(e){activeExerciseCategory=e.category;activeExerciseLevel=exerciseLevelOf(e);activeExerciseDifficulty=e.difficulty;activeExerciseTopic=null;activeExercise=id;}renderExercises();animateContent($("#exerciseDetail"))}
+function openExercise(id){const e=EXERCISES.find(x=>x.id===id);if(e){activeExerciseCategory=e.category;activeExerciseLevel=exerciseLevelOf(e);activeExerciseTrack=topic(e.topic)?.level==="Prépa"?"Sup":null;activeExerciseDifficulty=e.difficulty;activeExerciseTopic=null;activeExercise=id;}renderExercises();animateContent($("#exerciseDetail"))}
 function renderExercise(id){
  const e=EXERCISES.find(x=>x.id===id);if(!e)return;
  const topicScore=topicDiagnosticScore(e.topic),supportNotice=topicScore!==null&&topicScore<.5?`<div class="adaptive-warning">Cette compétence reste fragile (${Math.round(topicScore*100)}%). MathEvo la place parmi tes priorités : reprends les bases, puis refais un exercice sans aide.</div>`:"";
@@ -946,7 +955,7 @@ function init(){
  $("#courseSearch").addEventListener("input",()=>{activeTopic=null;activeCourseLevel=null;renderCourses()});
  $$("#courseThemes [data-course-category]").forEach(b=>b.addEventListener("click",()=>{activeCourseCategory=b.dataset.courseCategory;activeCourseLevel=null;activeTopic=null;renderCourses();animateContent($("#courseTopicsView"))}));
  $("#courseBackThemes").onclick=()=>{if(activeCourseLevel){activeCourseLevel=null;activeTopic=null;renderCourses();animateContent($("#courseList"));}else{activeCourseCategory=null;activeTopic=null;$("#courseSearch").value="";renderCourses();animateContent($("#courseThemes"));}};
- $("#exerciseBackThemes").onclick=()=>{activeExerciseCategory=null;activeExerciseLevel=null;activeExerciseDifficulty=null;activeExerciseTopic=null;activeExercise=null;$("#exerciseSearch").value="";$(".exercise-layout").classList.remove("exercise-open");renderExercises();animateContent($("#exerciseThemes"))};
+ $("#exerciseBackThemes").onclick=()=>{activeExerciseCategory=null;activeExerciseLevel=null;activeExerciseTrack=null;activeExerciseDifficulty=null;activeExerciseTopic=null;activeExercise=null;$("#exerciseSearch").value="";$(".exercise-layout").classList.remove("exercise-open");renderExercises();animateContent($("#exerciseThemes"))};
   // Les catégories sont gérées par délégation globale pour rester actives après les rerendus.
  $("#exerciseTopicBack").onclick=()=>{activeExerciseDifficulty=null;activeExercise=null;$(".exercise-layout").classList.remove("exercise-open");renderExercises();animateContent($("#exerciseTopicList"))};
  ["exerciseSearch","exerciseDifficulty"].forEach(id=>$("#"+id).addEventListener("input",renderExercises));
