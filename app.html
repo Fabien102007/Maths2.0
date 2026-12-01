@@ -45,6 +45,8 @@ window.__mathJaxReady = new Promise(resolve => {
       <button class="nav-link" data-view="home"><span>⌂</span> Vue d'ensemble</button>
       <button class="nav-link" data-view="courses"><span>▤</span> Cours</button>
       <button class="nav-link" data-view="exercises"><span>⌘</span> Exercices</button>
+      <button class="nav-link" data-view="exams"><span>▣</span> Examens</button>
+      <button class="nav-link" data-view="colles"><span>◉</span> Colles</button>
       <button class="nav-link" data-view="tutor"><span>✳</span> Tuteur IA</button>
       <button class="nav-link" data-view="visuals"><span>⌁</span> Laboratoire visuel</button>
       <button class="nav-link" data-view="animations"><span>▶</span> Animations Manim</button>
@@ -115,6 +117,51 @@ window.__mathJaxReady = new Promise(resolve => {
       </div>
     </section>
 
+    <section class="view" id="view-exams">
+      <div class="page-intro"><div class="eyebrow">SUJETS ET ÉVALUATIONS</div><h1>Examens</h1><p>Travaille sur de vrais sujets, importe une épreuve courte ou demande à MathEvo de créer un sujet inédit adapté à ton niveau.</p></div>
+      <article class="panel official-subjects">
+        <div class="eyebrow">ANNALES ET SUJETS OFFICIELS</div><h3>Accéder aux sujets des examens et concours</h3>
+        <p class="subtle">Les liens ouvrent les banques officielles. Télécharge un sujet sur le site source, puis importe-le ici pour travailler dessus dans MathEvo.</p>
+        <div class="official-subject-links">
+          <a href="https://eduscol.education.gouv.fr/5199/annales-des-epreuves-du-baccalaureat-des-voies-generale-et-technologique" target="_blank" rel="noopener noreferrer"><b>Baccalauréat</b><small>Annales officielles · Éduscol</small><span>↗</span></a>
+          <a href="https://www.concours-commun-inp.fr/fr/epreuves/annales/annales-mpi.html" target="_blank" rel="noopener noreferrer"><b>Concours CCINP · MPI</b><small>Sujets et rapports de jury</small><span>↗</span></a>
+          <a href="https://www.concours-commun-inp.fr/fr/epreuves/annales/annales-mp.html" target="_blank" rel="noopener noreferrer"><b>Concours CCINP · MP</b><small>Sujets et rapports de jury</small><span>↗</span></a>
+          <a href="https://www.concours-centrale-supelec.fr/sujets-rapports" target="_blank" rel="noopener noreferrer"><b>CentraleSupélec</b><small>Sujets et rapports</small><span>↗</span></a>
+        </div>
+      </article>
+      <article class="panel exam-import-panel">
+        <div class="panel-head"><div><div class="eyebrow">IMPORTER UN SUJET</div><h3>Ton sujet, directement dans MathEvo</h3></div><span class="tag">2 PAGES MAX.</span></div>
+        <p class="subtle">Importe un PDF ou une photo. Tu peux aussi coller un lien direct vers un PDF public ; certains sites bloquent l'import automatique, auquel cas télécharge le PDF puis importe-le.</p>
+        <div class="exam-import-row"><input id="examSubjectUrl" type="url" placeholder="https://…/sujet.pdf" aria-label="Adresse directe du PDF"><button class="btn ghost" id="importExamUrl" type="button">Importer le lien</button></div>
+        <div class="exam-import-row"><label class="btn secondary exam-file-label" for="examSubjectFile">Choisir un PDF ou une photo</label><input id="examSubjectFile" type="file" accept="application/pdf,image/png,image/jpeg,image/webp,.pdf"><span id="examImportStatus" class="subtle">Aucun sujet importé</span></div>
+        <div id="examSubjectPreview" class="exam-subject-preview" hidden></div>
+      </article>
+      <article class="panel intelligent-exam-panel"><div class="panel-head"><div><div class="eyebrow">MATHEVO PREMIUM</div><h3>Examens blancs intelligents</h3></div><span class="premium-study-tag">PREMIUM</span></div><p class="subtle">Génère un sujet adapté à ton niveau et à tes lacunes. Rends ensuite ta copie pour obtenir une note sur 20, un barème détaillé et un plan de correction.</p><div class="exam-controls"><label>Niveau<select id="examLevel"><option>L1</option><option>L2</option><option>Terminale</option><option>Approfondissement</option></select></label><label>Domaine<select id="examCategory"><option>Mixte</option><option>Analyse</option><option>Algèbre</option></select></label><label>Durée<select id="examDuration"><option value="45">45 min</option><option value="60" selected>1 h</option><option value="90">1 h 30</option><option value="120">2 h</option></select></label></div><button class="btn primary" id="startIntelligentExam" type="button">Générer mon examen blanc</button></article>
+      <article class="panel exam-workspace">
+        <div class="panel-head"><div><div class="eyebrow">TA COPIE</div><h3>Rédige ta solution</h3></div><span class="subtle">Sauvegarde automatique</span></div>
+        <label class="exam-answer-label" for="examAnswer">Réponses et démonstrations</label>
+        <textarea id="examAnswer" rows="8" placeholder="Rédige tes réponses, tes calculs et tes démonstrations…"></textarea>
+        <button class="btn ghost" id="submitIntelligentExam" type="button">Envoyer ma copie rédigée à l'IA</button>
+        <div class="exam-import-row"><label class="btn secondary exam-file-label" for="examCopyFile">Joindre une photo de ma copie</label><input id="examCopyFile" type="file" accept="image/png,image/jpeg,image/webp"><span id="examCopyStatus" class="subtle">Aucune photo</span></div>
+        <button class="btn primary" id="submitExamPhoto" type="button">Envoyer ma copie photographiée à l'IA</button>
+        <p class="diagnostic-disclaimer">La correction d'une copie photographiée est une fonctionnalité Premium. Une photo n'est transmise qu'après validation de l'envoi.</p>
+      </article>
+      <article class="panel exam-notes-panel"><div class="panel-head"><div><div class="eyebrow">CARNET DE TRAVAIL</div><h3>Mes notes sur cet examen</h3></div><span class="subtle">5 pages maximum · local</span></div><div id="examNotebook"></div></article>
+    </section>
+    <section class="view" id="view-colles">
+      <div class="page-intro"><div class="eyebrow">PRÉPARATION ORALE</div><h1>Colles</h1><p>Entraîne-toi à exposer une définition, démontrer un résultat et résoudre un exercice au tableau avec une rigueur de prépa.</p></div>
+      <article class="panel colle-generator">
+        <div class="eyebrow">SUJET DE COLLE</div><h3>Une colle structurée, niveau Sup ou Spé</h3>
+        <div class="exam-controls">
+          <label>Année<select id="colleLevel"><option>Sup</option><option>Spé</option></select></label>
+          <label>Thème<select id="colleTheme"><option>Mixte</option><option>Analyse</option><option>Algèbre</option><option>Probabilités</option></select></label>
+          <label>Durée<select id="colleDuration"><option value="20">20 min</option><option value="30">30 min</option><option value="40">40 min</option></select></label>
+        </div>
+        <button class="btn primary" id="generateColle" type="button">Générer une colle</button>
+        <div id="colleSubject" class="colle-subject" hidden></div>
+      </article>
+      <article class="panel"><div class="panel-head"><div><div class="eyebrow">PRÉPARATION</div><h3>Ton brouillon de colle</h3></div><span class="subtle">5 pages maximum</span></div><div id="colleNotebook"></div><label class="exam-answer-label" for="colleAnswer">Réponse orale / démonstration rédigée</label><textarea id="colleAnswer" rows="5" placeholder="Structure ta réponse, écris les hypothèses et annonce les théorèmes…"></textarea><button class="btn ghost" id="submitColle" type="button">Faire analyser ma réponse</button></article>
+    </section>
     <section class="view" id="view-tutor">
       <div class="page-intro"><div class="eyebrow">ASSISTANT PÉDAGOGIQUE</div><h1>Le tuteur IA</h1><p>Il ne fait pas le travail à ta place : il t'aide à construire le raisonnement.</p></div>
       <div class="tutor-layout"><div class="panel tutor-panel"><div class="tutor-header"><div class="tutor-avatar">✳</div><div><b>MathEvo Tutor</b><small><span class="online-dot"></span> Service IA configuré</small></div><button class="text-btn" id="clearChat">Nouvelle discussion</button></div><div class="mode-tabs" id="tutorModes"><button class="mode active" data-mode="tutor">Tuteur guidé</button><button class="mode" data-mode="concept">Expliquer une notion</button><button class="mode" data-mode="exam">Mode examen</button><button class="mode" data-mode="proof_review">Analyser ma preuve</button></div><div class="chat" id="chat"><div class="chat-welcome"><span>✳</span><h3>Sur quoi travailles-tu ?</h3><p>Décris ton blocage, colle une démonstration ou joins une photo de ta copie.</p></div></div><div class="chat-composer" id="chatComposer"><div class="chat-attachment-row"><label class="upload-btn" for="tutorImage"><span class="attach-icon">＋</span> Joindre une photo ou un sujet PDF (2 pages max)</label><input type="file" id="tutorImage" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" hidden><span id="uploadName" class="subtle">Aucune image jointe</span></div><div class="chat-compose"><textarea id="chatInput" rows="2" placeholder="Pose ta question, partage ton raisonnement…"></textarea><button class="send-button" id="sendChat" type="button" aria-label="Envoyer le message" title="Envoyer"><span>↑</span></button></div><div class="compose-footer"><span>↵ Envoyer</span><span>⇧ + ↵ pour aller à la ligne</span></div></div><div class="status-line" id="tutorStatus" aria-live="polite">Le tuteur IA est prêt à t'accompagner.</div></div><aside class="panel tutor-tips"><div class="eyebrow">POUR MIEUX APPRENDRE</div><h3>Comment utiliser le tuteur ?</h3><div class="tip"><b>01</b><p>Montre ce que tu as déjà essayé, même si ce n'est pas terminé.</p></div><div class="tip"><b>02</b><p>Demande un indice précis plutôt que la solution complète.</p></div><div class="tip"><b>03</b><p>Vérifie chaque étape et reformule le résultat avec tes mots.</p></div><div class="privacy-note">◎ La progression reste sur cet appareil. Si tu utilises le tuteur IA, tes messages et pièces jointes sont transmis au Worker pour traitement. <a href="privacy.html">Voir la politique de confidentialité</a>.</div></aside></div>
@@ -248,7 +295,7 @@ window.__mathJaxReady = new Promise(resolve => {
       <div class="progress-grid"><article class="panel"><div class="eyebrow">VUE GLOBALE</div><div class="big-progress" id="bigProgress">0%</div><div class="progress-track"><span id="bigProgressBar"></span></div><p class="subtle">Notions validées après plusieurs réussites indépendantes.</p></article><article class="panel"><div class="eyebrow">ACTIVITÉ</div><div class="activity-stats"><div><b id="pSolved">0</b><small>Exercices réussis</small></div><div><b id="pSessions">0</b><small>Séances terminées</small></div><div><b id="pReviews">0</b><small>Révisions effectuées</small></div></div></article></div>
       <article class="panel mastery-panel"><div class="panel-head"><div><div class="eyebrow">PAR THÈME</div><h3>État de maîtrise des notions</h3></div></div><div id="masteryList"></div></article>
       <article class="panel diagnostic-panel"><div class="panel-head"><div><div class="eyebrow">TON NIVEAU DE DÉPART</div><h3>Diagnostic des lacunes</h3></div><span class="diagnostic-tag">PAR COMPÉTENCE</span></div><div id="diagnosticPanel"></div></article>
-      <article class="panel intelligent-exam-panel"><div class="panel-head"><div><div class="eyebrow">MATHEVO PREMIUM</div><h3>Examens blancs intelligents</h3></div><span class="premium-study-tag">PREMIUM</span></div><p class="subtle">Génère un sujet adapté à ton niveau et à tes lacunes. Rends ensuite ta copie pour obtenir une note sur 20, un barème détaillé et un plan de correction.</p><div class="exam-controls"><label>Niveau<select id="examLevel"><option>L1</option><option>L2</option><option>Terminale</option><option>Approfondissement</option></select></label><label>Domaine<select id="examCategory"><option>Mixte</option><option>Analyse</option><option>Algèbre</option></select></label><label>Durée<select id="examDuration"><option value="45">45 min</option><option value="60" selected>1 h</option><option value="90">1 h 30</option><option value="120">2 h</option></select></label></div><button class="btn primary" id="startIntelligentExam" type="button">Générer mon examen blanc</button><label class="exam-answer-label" for="examAnswer">Ta copie (à remplir après l’examen)</label><textarea id="examAnswer" rows="7" placeholder="Rédige tes réponses et tes démonstrations ici…"></textarea><button class="btn secondary" id="submitIntelligentExam" type="button">Rendre ma copie et obtenir ma note</button><p class="diagnostic-disclaimer">La note est produite par le tuteur IA : vérifie les corrections importantes et ne la considère pas comme officielle.</p></article>
+      
       <article class="panel premium-study-panel"><div class="panel-head"><div><div class="eyebrow">MATHEVO PREMIUM</div><h3>Diagnostic et plan de progression avancé</h3></div><span class="premium-study-tag">ANALYSE PERSONNALISÉE</span></div><div id="premiumStudyPlan"></div></article>
     </section>
 
