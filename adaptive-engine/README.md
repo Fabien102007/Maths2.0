@@ -1,88 +1,70 @@
-# MathEvo Adaptive Engine — v0.1
+# MathEvo Adaptive Learning — v0.2
 
-## Mission
+Le moteur estime la maîtrise de chaque notion à partir de preuves datées et explique chaque recommandation. Il n'est pas un chatbot et n'appelle aucune IA.
 
-Build a pedagogical engine independent from the current MathEvo interface. Its job is to maintain an evidence-based model of a learner's mathematical competencies and select the next useful learning activity. It is not a chatbot and it must not infer mastery from a single correct answer.
+## Architecture
 
-## Pilot scope
+| Fichier | Rôle |
+| --- | --- |
+| `engine.js` | Fonctions pures : preuves, niveaux de maîtrise, révisions espacées, priorités. |
+| `mathevo-adapter.js` | Lien avec le catalogue et l'état local : migration, choix de l'exercice, indicateurs. |
+| `proof.js` | Format du bilan MathEvo Proof demandé à l'IA et lecture prudente de la réponse. |
+| `../adaptive-ui.js` | Affichage : tableau de bord, maîtrise, causes d'erreur, résultats d'examens et de colles, bilan progressif. |
+| `competencies.js` | Graphe fin du pilote « applications linéaires ». **Non branché** : les exercices ne sont pas encore étiquetés par sous-compétence. |
 
-- Audience: L1 mathematics.
-- Domain: linear algebra.
-- First learning unit: linear maps (applications linéaires).
-- Initial competency graph: vector-space prerequisites, definition and verification of linearity, kernel, image, injectivity, surjectivity, rank-nullity, isomorphisms, proof construction.
+La granularité actuelle est la notion du catalogue (`TOPICS`), avec ses prérequis.
 
-The exact syllabus must be checked against the target university before the content bank is considered complete.
+## Données
 
-## Product principles
+`state.adaptive` (dans `maths4_studio_v1`, donc inclus dans l'export et l'import) :
 
-1. **Competency-level tracking:** track small, observable skills, not only chapter completion.
-2. **Evidence before mastery:** keep attempts, independence, hints, transfer performance and dates.
-3. **No false certainty:** distinguish estimated mastery from confidence and expose "insufficient evidence".
-4. **Prerequisite-aware sequencing:** do not prescribe an advanced task when a required prerequisite is fragile.
-5. **Retrieval and transfer:** revisit skills after a delay and test them in unfamiliar contexts.
-6. **Socratic support:** hints should be progressive; reveal a full solution only after an effort or an explicit request.
-7. **Human-quality mathematics:** mathematical content, rubrics and model-generated feedback must be checked against validated answer keys and explicit criteria.
-8. **Privacy by design:** v0.1 uses no student name or account identifier. The host application decides where and how profiles are stored.
+```json
+{ "version": 1, "enabled": true, "level": "L1", "migratedAt": 0, "events": [] }
+```
 
-## v0.1 architecture
+Un évènement contient : notion, exercice ou activité, réussite, autonomie, nombre d'indices, causes d'erreur (`calcul`, `raisonnement`, `cours`, `rigueur`), source (`exercise`, `diagnostic`, `proof`, `exam`, `colle`, `recall`, `legacy`), difficulté, date. Au maximum 3000 évènements sont conservés. `state.assist` mémorise les indices et corrections consultés avant l'auto-évaluation.
 
-- `competencies.js`: static, versioned competency graph.
-- `engine.js`: pure functions to create a learner profile, record evidence, estimate mastery and recommend a next competency.
-- Future modules: diagnostic item bank, deterministic answer checkers, proof rubrics, tutor orchestration, spaced-review scheduler, analytics and persistence adapter.
+La migration reprend une seule fois `attempts[...].history` et le diagnostic existant. Les anciennes données ne sont ni supprimées ni réécrites. La migration d'anciennes tentatives ne sait pas si un indice avait été utilisé.
 
-The engine deliberately does not call an AI model and does not grade arbitrary written proofs. An upstream validated evaluator may submit a structured attempt; the engine stores and interprets that evidence.
+## Règles de maîtrise (seuils initiaux, à calibrer avec des étudiants)
 
-## Evidence model
+- **Non évaluée** : aucune tentative notée.
+- **Fragile** : moins de 50 % de réussite sur les 8 dernières tentatives, ou dernière tentative échouée.
+- **En cours** : des réussites, mais pas encore assez d'autonomie.
+- **Acquise** : au moins deux exercices différents réussis seul parmi les 8 dernières tentatives, et dernière tentative réussie.
+- **Maîtrisée durablement** : acquise, avec depuis le dernier échec des réussites autonomes sur deux exercices différents, dont une au moins 48 h après la première, sur un exercice intermédiaire ou avancé, ou via un examen, une colle ou un bilan Proof.
 
-Each attempt may contain:
-- `competencyId`, `itemId`, `correct`;
-- `independent` (no hint or solution used);
-- `hintLevel` (0 = none; larger values mean more support);
-- `transfer` (whether the item tests application in a different context);
-- `errorTags` (from a controlled taxonomy);
-- `timestamp`.
+Une réussite après indice n'est pas autonome. Une correction consultée compte comme une aide, sauf si l'étudiant déclare avoir terminé sa démarche avant de l'ouvrir. Les flashcards et automatismes (`recall`) pilotent les révisions mais ne prouvent pas la maîtrise.
 
-An attempt is evidence, not a verdict. The profile keeps the complete attempt history for explainability.
+## Révisions
 
-## Mastery policy (initial thresholds; must be calibrated with learners)
+Échelle : 1, 3, 7, 16, 35, 75 jours. Une journée compte une seule fois. Un échec remet à 1 jour ; une réussite aidée donne au plus 3 jours ; une réussite très en avance ne repousse pas l'échéance.
 
-- `unassessed`: no evidence.
-- `emerging`: evidence exists but is mostly unsuccessful or highly assisted.
-- `developing`: some correct performance, but not yet consistent or independent.
-- `proficient`: at least two correct attempts, including one independent attempt.
-- `secure`: at least three correct attempts on at least two distinct items, including an independent transfer item, with evidence collected across at least two sessions/days.
+## Priorités
 
-A recent independent failure can downgrade the status. The engine must never label a skill "secure" from repeated attempts at the same item.
+1. Révisions échues, y compris les notions maîtrisées.
+2. Notions fragiles, en remontant d'abord à un prérequis fragile ou non évalué.
+3. Notions en cours.
+4. Nouvelles notions du niveau choisi dont les prérequis sont prêts.
+5. Vérification de la rétention des notions acquises.
 
-## Recommendation policy
+L'exercice proposé adapte la difficulté (deux réussites autonomes : plus difficile ; deux échecs : plus facile), évite les exercices faits le jour même et respecte la règle Premium sur les exercices avancés.
 
-1. Prioritise a due review when the skill was previously learned and is due.
-2. Otherwise identify the weakest unmet prerequisite on the competency path.
-3. Recommend a diagnostic or foundational activity if evidence is insufficient.
-4. Only recommend advanced application when prerequisites are at least proficient.
-5. Explain the reason for every recommendation.
+## MathEvo Proof
 
-## v0.1 acceptance criteria
+L'IA doit répondre avec les sections `TRANSCRIPTION`, `ANALYSE`, `PREMIERE_ERREUR`, `EXPLICATION`, `INDICE_1`, `INDICE_2`, `CORRECTION`, `REDACTION`, `PROFIL` (JSON). Le profil n'est modifié que si la réponse respecte ce format, n'est ni illisible, ni indéterminée, ni de confiance faible, justifie l'erreur qu'elle signale, **et** que l'étudiant la confirme. La confiance affichée est celle que l'IA déclare : elle n'est pas vérifiée.
 
-- Pure, deterministic functions; no network, UI or AI dependency.
-- Same input profile and attempt always produce the same result.
-- Unknown competency and malformed attempt are rejected clearly.
-- One correct answer cannot create secure mastery.
-- Repeating the same item cannot create secure mastery.
-- A secure label requires independent transfer evidence and multiple items/sessions.
-- Recommendations explain prerequisite blockers and evidence gaps.
-- Unit tests cover thresholds, downgrade, malformed input and recommendation order.
+## Limites
 
-## Validation before integration
+- La plupart des niveaux reposent sur l'auto-évaluation de l'étudiant.
+- Les seuils ne sont pas validés pédagogiquement.
+- Le profil reste sur l'appareil tant que la synchronisation cloud est désactivée.
+- Le respect du format Proof par le Worker IA réel n'a pas été testé (le code de ce Worker n'est pas dans le dépôt).
 
-Run a small supervised pilot with L1 students. Compare pre-test and post-test on the same competency map, include delayed retention and transfer questions, and collect learner feedback. Do not claim that MathEvo outperforms teachers until a fair comparison supports that claim.
-
-## Run the initial tests
-
-With Node.js installed, run from the repository root:
+## Tests
 
 ```bash
 node adaptive-engine/tests.js
+node adaptive-engine/integration-tests.js
+node scripts/validate-content.cjs
 ```
-
-The tests are included in the repository; they have not yet been executed in the deployed GitHub Pages application. The current engine is a standalone prototype and is not wired into the production UI.

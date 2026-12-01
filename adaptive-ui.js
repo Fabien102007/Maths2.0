@@ -1,0 +1,230 @@
+/* Affichage du parcours adaptatif : tableau de bord, maîtrise, saisie de résultats et bilans Proof.
+   Aucune donnée n'est calculée ici : tout vient de adaptive-engine/. */
+(() => {
+  "use strict";
+  const A = window.MathEvoAdapter, P = window.MathEvoProof;
+  const LEVEL_ORDER = ["secure", "proficient", "developing", "emerging", "unassessed"];
+  const SCORE_OPTIONS = [["1", "Réussi seul"], ["0.5", "Partiel ou avec aide"], ["0", "Non réussi"]];
+  const chip = (ctx, level) => '<span class="ad-chip ad-' + level + '">' + ctx.esc(A.MASTERY_LABELS[level]) + '</span>';
+  const percent = value => Math.round(value * 100) + " %";
+  const errorChecks = (ctx, name, selected) => '<div class="ad-error-types">' + Object.entries(A.ERROR_LABELS).map(([key, label]) =>
+    '<label><input type="checkbox" name="' + name + '" value="' + key + '"' + (selected?.includes(key) ? " checked" : "") + '> ' + ctx.esc(label) + '</label>').join("") + '</div>';
+  const checkedValues = (host, name) => [...host.querySelectorAll('input[name="' + name + '"]:checked')].map(i => i.value);
+
+  function renderDaily(ctx, rec) {
+    const title = document.getElementById("dailyTitle"), text = document.getElementById("dailyDescription");
+    const meta = document.getElementById("dailyMeta"), why = document.getElementById("dailyWhy"), button = document.getElementById("dailyStart");
+    if (!title || !text || !button) return;
+    if (!rec) {
+      title.textContent = "Rien d'urgent pour le moment";
+      text.textContent = "Tu as fait les exercices utiles disponibles aujourd'hui. Reviens plus tard ou choisis librement une notion.";
+      if (meta) meta.innerHTML = "";
+      if (why) why.innerHTML = "";
+      button.textContent = "Choisir un exercice →";
+      button.onclick = () => ctx.go("exercises");
+      return;
+    }
+    title.textContent = (rec.type === "spaced-review" ? "Réviser : " : rec.type === "prerequisite-repair" ? "Consolider un prérequis : " : "Travailler : ") + rec.topic.title;
+    text.textContent = rec.reason + (rec.target ? " Notion visée : " + rec.target.title + "." : "");
+    if (meta) meta.innerHTML = '<span>◈ ' + ctx.esc(rec.exercise.title) + '</span><span>' + ctx.esc(rec.exercise.difficulty) + '</span>';
+    if (why) why.innerHTML = '<p><b>Pourquoi ?</b> ' + ctx.esc(rec.evidenceText) +
+      (rec.adjustment === "up" ? " Deux réussites autonomes de suite : la difficulté augmente." : rec.adjustment === "down" ? " Deux échecs de suite : la difficulté baisse." : "") +
+      (rec.repeated ? " Tu as déjà tenté cet exercice : refais-le sans relire la correction." : "") +
+      '</p><p><b>Ensuite :</b> ' + ctx.esc(rec.nextStep) + '</p>';
+    button.textContent = "Commencer cet exercice →";
+    button.onclick = () => ctx.openExercise(rec.exercise.id);
+  }
+
+  function statusCard(ctx, adaptive, scoped) {
+    const counts = Object.fromEntries(LEVEL_ORDER.map(l => [l, scoped.filter(x => x.mastery.level === l).length]));
+    const evaluated = scoped.length - counts.unassessed;
+    const bar = '<div class="ad-stack" role="img" aria-label="' + ctx.esc(LEVEL_ORDER.map(l => A.MASTERY_LABELS[l] + " : " + counts[l]).join(", ")) + '">' +
+      LEVEL_ORDER.filter(l => counts[l]).map(l => '<i class="ad-' + l + '" style="flex:' + counts[l] + '"></i>').join("") + '</div>';
+    const chapters = new Map();
+    scoped.forEach(x => {
+      const key = x.topic.chapter || x.topic.category;
+      if (!chapters.has(key)) chapters.set(key, []);
+      chapters.get(key).push(x);
+    });
+    return '<article class="panel ad-card"><div class="eyebrow">OÙ J’EN SUIS</div><h3>' + evaluated + ' notion(s) évaluée(s) sur ' + scoped.length + '</h3>' + bar +
+      '<ul class="ad-legend">' + LEVEL_ORDER.map(l => '<li><i class="ad-' + l + '"></i>' + ctx.esc(A.MASTERY_LABELS[l]) + ' <b>' + counts[l] + '</b></li>').join("") + '</ul>' +
+      '<details class="ad-details"><summary>Maîtrise par chapitre</summary>' + [...chapters].map(([name, items]) =>
+        '<div class="ad-chapter"><b>' + ctx.esc(name) + '</b>' + items.map(x => '<button type="button" class="ad-row" data-ad-course="' + ctx.esc(x.topic.id) + '"><span>' + ctx.esc(x.topic.title) + '</span>' + chip(ctx, x.mastery.level) + '</button>').join("") + '</div>').join("") +
+      '</details></article>';
+  }
+
+  function gapsCard(ctx, adaptive, all) {
+    const byId = Object.fromEntries(all.map(x => [x.topic.id, x]));
+    const fragile = all.filter(x => x.mastery.level === "emerging").slice(0, 4);
+    const errors = A.recurringErrors(adaptive, Date.now());
+    let body = "";
+    if (fragile.length) {
+      body += fragile.map(x => {
+        const missing = (x.topic.prerequisites || []).map(id => byId[id]).filter(p => p && !["proficient", "secure"].includes(p.mastery.level));
+        return '<div class="ad-gap"><button type="button" class="ad-row" data-ad-course="' + ctx.esc(x.topic.id) + '"><span>' + ctx.esc(x.topic.title) + '</span>' + chip(ctx, "emerging") + '</button><small>' +
+          ctx.esc(A.describeEvidence(x.mastery)) + (missing.length ? ' Prérequis à vérifier : ' + ctx.esc(missing.map(p => p.topic.title).join(", ")) + '.' : '') + '</small></div>';
+      }).join("");
+    }
+    if (errors.length) {
+      body += '<h4>Erreurs récurrentes (60 jours)</h4><ul class="ad-errors">' + errors.map(e => '<li><b>' + ctx.esc(A.ERROR_LABELS[e.type]) + '</b> · ' + e.count + ' fois, surtout en ' +
+        ctx.esc(byId[Object.entries(e.topics).sort((a, b) => b[1] - a[1])[0][0]]?.topic.title || "") + '</li>').join("") + '</ul>';
+    }
+    if (!body) body = '<p class="subtle">' + (adaptive.events.length ? "Aucune notion fragile ni erreur répétée repérée dans tes tentatives enregistrées." : "Pas encore de données : évalue quelques exercices ou fais le diagnostic.") + '</p>';
+    return '<article class="panel ad-card"><div class="eyebrow">MES LACUNES</div><h3>Ce qui bloque aujourd’hui</h3>' + body + '</article>';
+  }
+
+  function progressCard(ctx, adaptive, dueCount) {
+    const weeks = A.weeklyResults(adaptive, Date.now(), 8);
+    const filled = weeks.filter(w => w.attempts);
+    const kept = A.retention(adaptive);
+    const date = t => new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+    let chart = '<p class="subtle">La courbe apparaîtra après des tentatives sur au moins deux semaines différentes.</p>';
+    if (filled.length >= 2) {
+      chart = '<p class="subtle">Part des tentatives réussies seul, par période de 7 jours.</p><ol class="ad-weeks">' + weeks.map(w =>
+        '<li title="' + ctx.esc("Depuis le " + date(w.start) + " : " + (w.attempts ? w.autonomous + "/" + w.attempts : "aucune tentative")) + '"><span class="ad-week-value">' + (w.attempts ? w.autonomous + "/" + w.attempts : "–") + '</span><span class="ad-week-track"><i style="height:' + (w.rate === null ? 0 : Math.max(3, w.rate * 100)) + '%"></i></span><small>' + ctx.esc(date(w.start)) + '</small></li>').join("") + '</ol>';
+    }
+    const retentionText = kept.attempts >= 3
+      ? '<b>' + percent(kept.rate) + '</b> de réussite autonome après au moins 3 jours (' + kept.autonomous + ' sur ' + kept.attempts + ').'
+      : 'Rétention : pas encore assez de tentatives espacées d’au moins 3 jours (' + kept.attempts + ' sur 3 nécessaires).';
+    return '<article class="panel ad-card"><div class="eyebrow">MA PROGRESSION DURABLE</div><h3>Est-ce que je retiens ?</h3><p class="ad-retention">' + retentionText + '</p>' + chart +
+      '<p class="subtle">' + dueCount + ' révision(s) à faire aujourd’hui.</p></article>';
+  }
+
+  function renderCockpit(ctx) {
+    const host = document.getElementById("adaptiveCockpit");
+    const adaptive = ctx.getAdaptive();
+    if (!host || !adaptive) return;
+    const wasOpen = !!host.querySelector(".ad-details[open]");
+    const all = A.overview(adaptive, ctx.topics);
+    const scope = new Set(A.scopeForLevel(ctx.topics, adaptive.level));
+    const scoped = all.filter(x => scope.has(x.topic.id));
+    const header = '<div class="section-heading ad-heading"><div><div class="eyebrow">PARCOURS ADAPTATIF</div><h2>Ton niveau, d’après tes tentatives</h2></div><label class="ad-level">Mon niveau<select id="adLevel"><option value="">Tous les niveaux</option>' +
+      A.LEARNER_LEVELS.map(l => '<option' + (adaptive.level === l ? " selected" : "") + '>' + l + '</option>').join("") + '</select></label></div>';
+    const cards = adaptive.enabled
+      ? '<div class="ad-grid">' + statusCard(ctx, adaptive, scoped) + gapsCard(ctx, adaptive, all) + progressCard(ctx, adaptive, ctx.dueCount()) + '</div>'
+      : '<p class="panel subtle">Le profil adaptatif est désactivé : tes nouvelles réponses ne sont pas analysées.</p>';
+    host.innerHTML = header + cards + '<div class="ad-privacy"><label><input type="checkbox" id="adEnabled"' + (adaptive.enabled ? " checked" : "") + '> Enrichir mon profil avec mes réponses (conservé sur cet appareil)</label>' +
+      '<button type="button" class="text-btn" id="adErase">Effacer mon profil adaptatif</button><small>Niveaux calculés à partir de tes auto-évaluations et des bilans que tu confirmes : ce ne sont pas des notes certifiées.</small></div>';
+    if (wasOpen) host.querySelector(".ad-details")?.setAttribute("open", "");
+    host.querySelector("#adLevel").onchange = event => ctx.updateAdaptive({ level: event.target.value });
+    host.querySelector("#adEnabled").onchange = event => ctx.updateAdaptive({ enabled: event.target.checked });
+    host.querySelector("#adErase").onclick = () => {
+      if (confirm("Effacer le profil adaptatif (preuves de maîtrise et erreurs) ? Tes exercices, notes et sujets sont conservés.")) ctx.eraseAdaptive();
+    };
+    host.querySelectorAll("[data-ad-course]").forEach(b => b.onclick = () => ctx.openCourse(b.dataset.adCourse));
+  }
+
+  function renderMasteryList(ctx) {
+    const host = document.getElementById("masteryList");
+    const adaptive = ctx.getAdaptive();
+    if (!host || !adaptive) return;
+    host.innerHTML = A.overview(adaptive, ctx.topics).map(x =>
+      '<details class="ad-mastery"><summary><span><b>' + ctx.esc(x.topic.title) + '</b><small>' + ctx.esc(x.topic.category) + ' · ' + ctx.esc(x.topic.level) + '</small></span>' + chip(ctx, x.mastery.level) + '</summary><p>' +
+      ctx.esc(A.describeEvidence(x.mastery)) + (x.mastery.evidence.recallCount ? " " + x.mastery.evidence.recallCount + " rappel(s) en révision (ils ne comptent pas comme preuve de maîtrise)." : "") +
+      '</p><p><b>Prochaine étape :</b> ' + ctx.esc(A.nextStep(x.mastery)) + '</p></details>').join("");
+  }
+
+  // Après une tentative non réussie seul : l'étudiant qualifie lui-même ce qui a bloqué.
+  function askErrorTypes(ctx, host, onSave) {
+    if (!host) return;
+    host.hidden = false;
+    host.innerHTML = '<b>Qu’est-ce qui a bloqué ?</b><small>Facultatif. Sert à repérer tes erreurs récurrentes.</small>' + errorChecks(ctx, "blocker", []) + '<button type="button" class="btn ghost">Enregistrer</button>';
+    host.querySelector("button").onclick = () => {
+      const types = checkedValues(host, "blocker");
+      if (!types.length) { ctx.toast("Coche au moins une cause, ou ignore ce panneau."); return; }
+      onSave(types);
+      host.innerHTML = '<small>✓ Cause enregistrée dans ton profil.</small>';
+    };
+  }
+
+  // Résultat d'un examen ou d'une colle, saisi par l'étudiant à partir de la correction.
+  function renderResultForm(ctx, hostId, source, activity) {
+    const host = document.getElementById(hostId);
+    if (!host) return;
+    host.hidden = !activity || activity.source === "demo";
+    if (host.hidden) { host.innerHTML = ""; return; }
+    const options = '<option value="">Choisir une notion…</option>' + ctx.topics.map(t => '<option value="' + ctx.esc(t.id) + '">' + ctx.esc(t.title + " · " + t.level) + '</option>').join("");
+    const row = index => '<fieldset class="ad-result-row"><legend>Notion ' + (index + 1) + '</legend><select data-result-topic aria-label="Notion évaluée">' + options + '</select><select data-result-score aria-label="Résultat">' +
+      SCORE_OPTIONS.map(([v, l]) => '<option value="' + v + '">' + l + '</option>').join("") + '</select>' + errorChecks(ctx, "result-" + index, []) + '</fieldset>';
+    const saved = ctx.getAdaptive().events.filter(e => e.source === source && e.itemId === activity.id);
+    host.innerHTML = '<div class="eyebrow">ALIMENTER MON PARCOURS</div><h3>Reporter mon résultat</h3><p class="subtle">Après correction (enseignant, corrigé officiel ou bilan IA), indique honnêtement ton résultat pour chaque notion évaluée.</p>' +
+      (saved.length ? '<p class="ad-saved">✓ Déjà enregistré pour ' + saved.length + ' notion(s). Un nouvel envoi sur la même notion remplace le précédent.</p>' : '') +
+      '<div data-result-rows>' + row(0) + '</div><div class="ad-result-actions"><button type="button" class="btn ghost" data-result-add>+ Notion</button><button type="button" class="btn primary" data-result-save>Enregistrer le résultat</button></div>';
+    const rows = host.querySelector("[data-result-rows]");
+    host.querySelector("[data-result-add]").onclick = () => { if (rows.children.length < 6) rows.insertAdjacentHTML("beforeend", row(rows.children.length)); };
+    host.querySelector("[data-result-save]").onclick = () => {
+      if (!ctx.getAdaptive().enabled) { ctx.toast("Active le profil adaptatif sur la vue d’ensemble pour enregistrer ce résultat."); return; }
+      const results = [...rows.children].map((fieldset, index) => ({
+        topic: fieldset.querySelector("[data-result-topic]").value,
+        score: Number(fieldset.querySelector("[data-result-score]").value),
+        errorTags: checkedValues(fieldset, "result-" + index)
+      })).filter(r => r.topic);
+      if (!results.length) { ctx.toast("Choisis au moins une notion."); return; }
+      results.forEach(r => ctx.record({ topic: r.topic, itemId: activity.id, score: r.score, errorTags: r.errorTags, source }, { replace: true }));
+      ctx.persist();
+      ctx.toast("Résultat enregistré : ton parcours est mis à jour.");
+      renderResultForm(ctx, hostId, source, activity);
+    };
+  }
+
+  const VERDICT_LABELS = { valide: "Démonstration jugée valide", incomplete: "Démonstration jugée incomplète", erronee: "Une erreur a été identifiée", indeterminee: "Analyse non concluante" };
+
+  // Bilan progressif : transcription et première erreur d'abord, indices puis correction à la demande.
+  function renderProofReport(ctx, host, review) {
+    if (!host || !review) return;
+    const when = new Date(review.createdAt).toLocaleString("fr-FR");
+    const report = P.parseReport(review.reply);
+    if (!report.structured) {
+      host.innerHTML = '<div class="eyebrow">DERNIER BILAN MATHEVO PROOF</div><p class="ad-warning">' + ctx.esc(P.assess(report).reason) + '</p><details><summary>Afficher la réponse (elle peut contenir la solution)</summary><div class="proof-report-body">' + ctx.richText(review.reply) + '</div></details><small>' + ctx.esc(when) + '</small>';
+      ctx.typeset(host);
+      return;
+    }
+    const verdict = P.assess(report), s = report.sections, p = report.profile;
+    const block = (title, text) => text ? '<section class="ad-proof-section"><h4>' + title + '</h4><div>' + ctx.richText(text) + '</div></section>' : "";
+    const showError = !P.isNone(s.PREMIERE_ERREUR) && p.verdict !== "indeterminee";
+    let confirmBox;
+    if (review.status === "recorded") confirmBox = '<p class="ad-saved">✓ Bilan ajouté à ton profil.</p>';
+    else if (review.status === "rejected") confirmBox = '<p class="subtle">Bilan écarté : il n’a pas modifié ton profil.</p>';
+    else if (!verdict.usable) confirmBox = '<p class="ad-warning">' + ctx.esc(verdict.reason) + '</p>';
+    else confirmBox = '<div class="ad-confirm"><b>Ce bilan te semble-t-il juste ?</b><small>L’IA peut se tromper. Rien n’entre dans ton profil sans ta confirmation.</small>' + (verdict.reason ? '<p class="ad-warning">' + ctx.esc(verdict.reason) + '</p>' : '') +
+      (verdict.score < 1 ? errorChecks(ctx, "proof-error", verdict.errorTypes) : '') + '<div><button type="button" class="btn primary" data-proof-accept>Ajouter à mon profil</button><button type="button" class="btn ghost" data-proof-reject>Ce bilan est faux ou douteux</button></div></div>';
+    host.innerHTML = '<div class="eyebrow">DERNIER BILAN MATHEVO PROOF</div><h3>' + ctx.esc(VERDICT_LABELS[p.verdict]) + '</h3><p class="subtle">Lisibilité : ' + ctx.esc(p.readability) + ' · Confiance déclarée par l’IA : ' + ctx.esc(p.confidence) + '</p>' +
+      block("Transcription de ta copie (à vérifier)", s.TRANSCRIPTION) +
+      '<details><summary>Analyse étape par étape</summary><div>' + ctx.richText(s.ANALYSE) + '</div></details>' +
+      (showError ? block("Première étape à revoir", s.PREMIERE_ERREUR) + block("Pourquoi", s.EXPLICATION) : '') +
+      block("Rédaction mathématique", s.REDACTION) +
+      '<div class="ad-hints" data-proof-hints></div><div class="ad-proof-actions">' + (s.INDICE_1 ? '<button type="button" class="btn ghost" data-proof-hint>Afficher un indice</button>' : '') +
+      '<button type="button" class="btn ghost" data-proof-solution>Révéler la correction</button></div><div data-proof-correction hidden></div>' + confirmBox + '<small>' + ctx.esc(when) + '</small>';
+    const hints = [s.INDICE_1, s.INDICE_2].filter(Boolean);
+    let shown = 0;
+    const hintButton = host.querySelector("[data-proof-hint]");
+    if (hintButton) hintButton.onclick = () => {
+      const area = host.querySelector("[data-proof-hints]");
+      area.insertAdjacentHTML("beforeend", '<div class="hint-box"><b>Indice ' + (shown + 1) + '/' + hints.length + '</b><div>' + ctx.richText(hints[shown]) + '</div></div>');
+      shown++;
+      hintButton.textContent = "Afficher l’indice suivant";
+      hintButton.hidden = shown >= hints.length;
+      ctx.markAssisted(review.exerciseId, "hint");
+      ctx.typeset(area);
+    };
+    host.querySelector("[data-proof-solution]").onclick = event => {
+      const area = host.querySelector("[data-proof-correction]");
+      area.hidden = false;
+      area.innerHTML = block("Correction proposée", s.CORRECTION);
+      event.target.hidden = true;
+      ctx.markAssisted(review.exerciseId, "solution");
+      ctx.typeset(area);
+    };
+    const accept = host.querySelector("[data-proof-accept]");
+    if (accept) accept.onclick = () => {
+      if (!ctx.getAdaptive().enabled) { ctx.toast("Le profil adaptatif est désactivé sur la vue d’ensemble."); return; }
+      ctx.confirmProof(review, verdict.score, verdict.score < 1 ? checkedValues(host, "proof-error") : []);
+      renderProofReport(ctx, host, review);
+    };
+    const reject = host.querySelector("[data-proof-reject]");
+    if (reject) reject.onclick = () => { review.status = "rejected"; ctx.persist(); renderProofReport(ctx, host, review); };
+    ctx.typeset(host);
+  }
+
+  window.MathEvoAdaptiveUI = Object.freeze({ renderDaily, renderCockpit, renderMasteryList, askErrorTypes, renderResultForm, renderProofReport });
+})();

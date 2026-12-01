@@ -11,6 +11,11 @@ on:
       - "legal.html"
       - "sw.js"
       - "app.js"
+      - "app-notebook-tools.js"
+      - "app-notebook.html"
+      - "style-notebook-tools.css"
+      - "adaptive-ui.js"
+      - "adaptive-engine/**"
       - "diagonalisation.js"
       - "data.js"
       - "curriculum.js"
@@ -43,5 +48,13 @@ jobs:
           node --check data.js
           node --check curriculum.js
           node --check account.js
+          node --check adaptive-ui.js
+          node --check adaptive-engine/engine.js
+          node --check adaptive-engine/mathevo-adapter.js
+          node --check adaptive-engine/proof.js
       - name: Validate product content and local resources
         run: node scripts/validate-content.cjs
+      - name: Test the adaptive engine
+        run: |
+          node adaptive-engine/tests.js
+          node adaptive-engine/integration-tests.js

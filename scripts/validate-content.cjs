@@ -87,6 +87,19 @@ assert.ok(!appScript.includes('<b>Étape ${i+1}</b>'), "Le rendu des corrections
 assert.ok(appScript.includes('$("#courseDetail [data-course-anchor]").forEach'), "Le sommaire des cours doit utiliser une sélection multiple.");
 assert.ok(appScript.includes('typeset($("#courseDetail"))'), "Les formules LaTeX des fiches cours doivent être composées.");
 
+// Garde-fous : sélection multiple écrite avec $() et fonctions redéclarées (la dernière écrase la première).
+assert.ok(!/(^|[^$])\$\((?:"[^"]*"|'[^']*')\)\.forEach/.test(appScript), "Utiliser $$() pour parcourir plusieurs éléments.");
+const declared = [...appScript.matchAll(/^(?:async )?function ([A-Za-z0-9_]+)\(/gm)].map(m => m[1]);
+assert.deepEqual(declared.filter((name, i) => declared.indexOf(name) !== i), [], "Fonctions déclarées deux fois dans app.js.");
+for (const [source, copy] of [["app.js", "app-notebook-tools.js"], ["style.css", "style-notebook-tools.css"]]) {
+  assert.equal(fs.readFileSync(path.join(root, copy), "utf8"), fs.readFileSync(path.join(root, source), "utf8"), copy + " doit rester identique à " + source);
+}
+for (const file of ["app.html", "app-notebook.html"]) {
+  const html = fs.readFileSync(path.join(root, file), "utf8");
+  const order = ["adaptive-engine/engine.js", "adaptive-engine/mathevo-adapter.js", "adaptive-engine/proof.js", "adaptive-ui.js", "app-notebook-tools.js"].map(name => html.indexOf('src="' + name));
+  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), file + " : scripts adaptatifs absents ou mal ordonnés.");
+}
+
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8"));
 assert.equal(manifest.start_url, "./app.html", "La PWA doit ouvrir directement l'espace de travail.");
 assert.ok(fs.existsSync(path.join(root, manifest.start_url.replace(/^\.\//, ""))), "URL de démarrage PWA absente.");

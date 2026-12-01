@@ -9,7 +9,7 @@
   <!-- Entrée de secours à cache vierge pour l’éditeur de notes -->
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style-notebook-tools.css?v=1">
+  <link rel="stylesheet" href="style-notebook-tools.css?v=2">
   <script>window.MATHS4_AI_ENDPOINT="https://shiny-credit-68ac.freitasaguiarfabien.workers.dev/api/tutor";</script>
   <script>
 window.MathJax = {
@@ -77,16 +77,17 @@ window.__mathJaxReady = new Promise(resolve => {
       </div>
       <div class="section-heading"><div><div class="eyebrow">TON TABLEAU DE BORD</div><h2>Ta progression, en un regard</h2></div><span class="subtle" id="todayLabel"></span></div>
       <div class="stats-grid">
-        <article class="stat-card"><span class="stat-icon violet">◈</span><small>Notions maîtrisées</small><strong id="statMastered">0</strong><div class="stat-foot"><span id="masteryRate">0 %</span> du programme</div></article>
+        <article class="stat-card"><span class="stat-icon violet">◈</span><small>Notions acquises</small><strong id="statMastered">0</strong><div class="stat-foot"><span id="masteryRate">0 %</span> du programme</div></article>
         <article class="stat-card"><span class="stat-icon blue">⌘</span><small>Exercices réussis</small><strong id="statSolved">0</strong><div class="stat-foot">Réussites enregistrées</div></article>
         <article class="stat-card"><span class="stat-icon green">⟳</span><small>Révisions dues</small><strong id="statDue">0</strong><div class="stat-foot">À consolider aujourd'hui</div></article>
         <article class="stat-card"><span class="stat-icon amber">◷</span><small>Séances réalisées</small><strong id="statSessions">0</strong><div class="stat-foot">Depuis ton démarrage</div></article>
       </div>
       <div class="home-grid">
-        <article class="panel daily-panel"><div class="panel-head"><div><div class="eyebrow">RECOMMANDATION DU JOUR</div><h3 id="dailyTitle">Construis ta prochaine réussite</h3></div><span class="tag">PERSONNALISÉ</span></div><p id="dailyDescription">Ton parcours s'adaptera à tes résultats.</p><div class="daily-meta"><span>◷ 15–25 min</span><span>◈ Une notion ciblée</span></div><button class="btn primary" data-go="exercises">Commencer les exercices <span>→</span></button></article>
+        <article class="panel daily-panel"><div class="panel-head"><div><div class="eyebrow">RECOMMANDATION DU JOUR</div><h3 id="dailyTitle">Construis ta prochaine réussite</h3></div><span class="tag">PERSONNALISÉ</span></div><p id="dailyDescription">Ton parcours s'adaptera à tes résultats.</p><div class="daily-meta" id="dailyMeta"></div><div id="dailyWhy" class="ad-why"></div><button class="btn primary" id="dailyStart" type="button">Commencer les exercices <span>→</span></button></article>
         <article class="panel quick-panel"><div class="panel-head"><div><div class="eyebrow">ACCÈS RAPIDE</div><h3>Que souhaites-tu faire ?</h3></div></div><button class="quick-link" data-go="exercises"><span class="quick-icon">⌘</span><span><b>Résoudre un exercice</b><small>Choisir un thème et un niveau</small></span><i>→</i></button><button class="quick-link" data-go="tutor"><span class="quick-icon">✳</span><span><b>Demander au tuteur IA</b><small>Débloquer un raisonnement</small></span><i>→</i></button><button class="quick-link" data-go="review"><span class="quick-icon">⟳</span><span><b>Faire mes révisions</b><small>Entretenir les acquis</small></span><i>→</i></button></article>
       </div>
       <article class="panel proof-priorities-panel" id="proofPriorities" hidden></article>
+      <section id="adaptiveCockpit" class="ad-cockpit" aria-label="Parcours adaptatif"></section>
     </section>
 
     <section class="view" id="view-courses">
@@ -138,6 +139,7 @@ window.__mathJaxReady = new Promise(resolve => {
         <div class="exam-import-row"><label class="btn secondary exam-file-label" for="examSubjectFile">Choisir un PDF ou une photo</label><input id="examSubjectFile" type="file" accept="application/pdf,image/png,image/jpeg,image/webp,.pdf"><span id="examImportStatus" class="subtle">Aucun sujet importé</span></div>
         <div id="examSubjectPreview" class="exam-subject-preview" hidden></div>
       </article>
+      <article class="panel ad-result" id="examResult" hidden></article>
       <article class="panel intelligent-exam-panel"><div class="panel-head"><div><div class="eyebrow">MATHEVO PREMIUM</div><h3>Examens blancs intelligents</h3></div><span class="premium-study-tag">PREMIUM</span></div><p class="subtle">Génère un sujet adapté à ton niveau et à tes lacunes. Rends ensuite ta copie pour obtenir une note sur 20, un barème détaillé et un plan de correction.</p><div class="exam-controls"><label>Niveau<select id="examLevel"><option>L1</option><option>L2</option><option>Terminale</option><option>Sup</option><option>Spé</option></select></label><label>Domaine<select id="examCategory"><option>Mixte</option><option>Analyse</option><option>Algèbre</option></select></label><label>Durée<select id="examDuration"><option value="45">45 min</option><option value="60" selected>1 h</option><option value="90">1 h 30</option><option value="120">2 h</option></select></label></div><button class="btn primary" id="startIntelligentExam" type="button">Générer mon examen blanc</button></article>
       <article class="panel exam-workspace">
         <div class="panel-head"><div><div class="eyebrow">TA COPIE</div><h3>Rédige ta solution</h3></div><span class="subtle">Sauvegarde automatique</span></div>
@@ -163,6 +165,7 @@ window.__mathJaxReady = new Promise(resolve => {
         <button class="btn primary" id="generateColle" type="button">Générer une colle</button>
         <div id="colleSubject" class="colle-subject" hidden></div>
       </article>
+      <article class="panel ad-result" id="colleResult" hidden></article>
       <article class="panel"><div class="panel-head"><div><div class="eyebrow">PRÉPARATION</div><h3>Ton brouillon de colle</h3></div><span class="subtle">5 pages maximum</span></div><div id="colleNotebook"></div><label class="exam-answer-label" for="colleAnswer">Réponse orale / démonstration rédigée</label><textarea id="colleAnswer" rows="5" placeholder="Structure ta réponse, écris les hypothèses et annonce les théorèmes…"></textarea><button class="btn ghost" id="submitColle" type="button">Faire analyser ma réponse</button></article>
     </section>
     <section class="view" id="view-tutor">
@@ -295,7 +298,7 @@ window.__mathJaxReady = new Promise(resolve => {
     </section>
     <section class="view" id="view-progress">
       <div class="page-intro"><div class="eyebrow">MESURE DE LA MAÎTRISE</div><h1>Ta progression</h1><p>La maîtrise se construit par la compréhension, l'application et la capacité à raisonner seul.</p></div>
-      <div class="progress-grid"><article class="panel"><div class="eyebrow">VUE GLOBALE</div><div class="big-progress" id="bigProgress">0%</div><div class="progress-track"><span id="bigProgressBar"></span></div><p class="subtle">Notions validées après plusieurs réussites indépendantes.</p></article><article class="panel"><div class="eyebrow">ACTIVITÉ</div><div class="activity-stats"><div><b id="pSolved">0</b><small>Exercices réussis</small></div><div><b id="pSessions">0</b><small>Séances terminées</small></div><div><b id="pReviews">0</b><small>Révisions effectuées</small></div></div></article></div>
+      <div class="progress-grid"><article class="panel"><div class="eyebrow">VUE GLOBALE</div><div class="big-progress" id="bigProgress">0%</div><div class="progress-track"><span id="bigProgressBar"></span></div><p class="subtle">Notions acquises : au moins deux exercices différents réussis seul, sans échec depuis la dernière tentative.</p></article><article class="panel"><div class="eyebrow">ACTIVITÉ</div><div class="activity-stats"><div><b id="pSolved">0</b><small>Exercices réussis</small></div><div><b id="pSessions">0</b><small>Séances terminées</small></div><div><b id="pReviews">0</b><small>Révisions effectuées</small></div></div></article></div>
       <article class="panel mastery-panel"><div class="panel-head"><div><div class="eyebrow">PAR THÈME</div><h3>État de maîtrise des notions</h3></div></div><div id="masteryList"></div></article>
       <article class="panel diagnostic-panel"><div class="panel-head"><div><div class="eyebrow">TON NIVEAU DE DÉPART</div><h3>Diagnostic des lacunes</h3></div><span class="diagnostic-tag">PAR COMPÉTENCE</span></div><div id="diagnosticPanel"></div></article>
       
@@ -366,7 +369,11 @@ window.__mathJaxReady = new Promise(resolve => {
   <script defer src="config.js?v=20261120-supabase-config1"></script>
   <script defer src="data.js?v=20261121-quality18"></script>
   <script defer src="curriculum.js?v=20261124-complexproof1"></script>
-  <script defer src="app-notebook-tools.js?v=1"></script>
+  <script defer src="adaptive-engine/engine.js?v=20261201-adaptive1"></script>
+  <script defer src="adaptive-engine/mathevo-adapter.js?v=20261201-adaptive1"></script>
+  <script defer src="adaptive-engine/proof.js?v=20261201-adaptive1"></script>
+  <script defer src="adaptive-ui.js?v=20261201-adaptive1"></script>
+  <script defer src="app-notebook-tools.js?v=2"></script>
   <script defer src="account.js?v=20261124-premiumgate1"></script>
   <script defer src="diagonalisation.js?v=20261125-visual1"></script>
 
