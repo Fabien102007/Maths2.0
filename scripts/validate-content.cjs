@@ -59,7 +59,7 @@ for (const e of exercises) {
   assert.ok(e.hints?.length >= 2, "Moins de deux indices : " + e.id);
 }
 
-const htmlFiles = ["app.html", "index.html", "landing.html", "privacy.html", "legal.html"];
+const htmlFiles = ["app.html", "app-notebook.html", "index.html", "landing.html", "privacy.html", "legal.html"];
 for (const file of htmlFiles) {
   const html = fs.readFileSync(path.join(root, file), "utf8");
   for (const match of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
@@ -71,7 +71,8 @@ for (const file of htmlFiles) {
   }
 }
 
-const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
+const modules = ["app.js", "math-render.js", "visual-lab.js"];
+const appScript = modules.map(name => fs.readFileSync(path.join(root, name), "utf8")).join("\n");
 assert.ok(appScript.includes("async function sendChat(){"), "Le tuteur doit conserver son gestionnaire de requête asynchrone.");
 assert.ok(appScript.includes("function openTutorWithContext(message,context=null){"), "Les cours et exercices doivent pouvoir ouvrir le tuteur contextuel.");
 assert.ok(appScript.includes('$$("#tutorModes .mode").forEach'), "Le changement de mode du tuteur doit cibler tous les boutons.");
@@ -79,7 +80,7 @@ assert.ok(appScript.includes('labType==="trig"?[-1,0,1]'), "Le cercle trigonomé
 assert.ok(appScript.includes('const base=[.65,.38],image=[base[0]*v,base[1]*v]'), "La visualisation des valeurs propres doit montrer Av = λv.");
 assert.ok(appScript.includes('"fourier","eigen"].includes(labType)'), "Les légendes propres des visualisations doivent être préservées.");
 assert.ok(appScript.includes("function scheduleCardReview(card,quality){") && appScript.includes("state.cardReviews[key]="), "Chaque flashcard doit conserver son propre calendrier de révision.");
-assert.ok(appScript.includes('go("home");typeset(document.body);'), "L'application doit s'ouvrir sur la vue d'ensemble.");
+assert.ok(appScript.includes('go("home",{history:false});typeset(document.body);'), "L'application doit s'ouvrir sur la vue d'ensemble.");
 assert.ok(appScript.includes('listHost.hidden=!!activeTopic') && appScript.includes('course-detail-open'), "La fiche d'un cours doit s'afficher seule après sélection.");
 assert.ok(appScript.includes('id="courseBackList"'), "La fiche de cours doit proposer un retour à la liste.");
 assert.ok(appScript.includes('<b>Correction rédigée</b>'), "Les corrections doivent être présentées sans étiquettes Étape 1, Étape 2, etc.");
@@ -88,16 +89,28 @@ assert.ok(appScript.includes('$("#courseDetail [data-course-anchor]").forEach'),
 assert.ok(appScript.includes('typeset($("#courseDetail"))'), "Les formules LaTeX des fiches cours doivent être composées.");
 
 // Garde-fous : sélection multiple écrite avec $() et fonctions redéclarées (la dernière écrase la première).
-assert.ok(!/(^|[^$])\$\((?:"[^"]*"|'[^']*')\)\.forEach/.test(appScript), "Utiliser $$() pour parcourir plusieurs éléments.");
-const declared = [...appScript.matchAll(/^(?:async )?function ([A-Za-z0-9_]+)\(/gm)].map(m => m[1]);
-assert.deepEqual(declared.filter((name, i) => declared.indexOf(name) !== i), [], "Fonctions déclarées deux fois dans app.js.");
-for (const [source, copy] of [["app.js", "app-notebook-tools.js"], ["style.css", "style-notebook-tools.css"]]) {
-  assert.equal(fs.readFileSync(path.join(root, copy), "utf8"), fs.readFileSync(path.join(root, source), "utf8"), copy + " doit rester identique à " + source);
+const scripts = [...modules, "account.js", "store.js", "adaptive-ui.js", "diagonalisation.js"];
+for (const name of scripts) {
+  const source = fs.readFileSync(path.join(root, name), "utf8");
+  assert.ok(!/(^|[^$])\$\((?:"[^"]*"|'[^']*')\)\.forEach/.test(source), name + " : utiliser $$() pour parcourir plusieurs éléments.");
+  const declared = [...source.matchAll(/^(?:async )?function ([A-Za-z0-9_]+)\(/gm)].map(m => m[1]);
+  assert.deepEqual(declared.filter((n, i) => declared.indexOf(n) !== i), [], name + " : fonctions déclarées deux fois.");
 }
-for (const file of ["app.html", "app-notebook.html"]) {
-  const html = fs.readFileSync(path.join(root, file), "utf8");
-  const order = ["adaptive-engine/engine.js", "adaptive-engine/mathevo-adapter.js", "adaptive-engine/proof.js", "adaptive-ui.js", "app-notebook-tools.js"].map(name => html.indexOf('src="' + name));
-  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), file + " : scripts adaptatifs absents ou mal ordonnés.");
+// Les copies supprimées ne doivent pas réapparaître.
+for (const copy of ["app-notebook-tools.js", "style-notebook-tools.css", "ai-config.js", "supabase-schema.sql"]) {
+  assert.ok(!fs.existsSync(path.join(root, copy)), copy + " : fichier en double ou inutilisé.");
+}
+const appHtml = fs.readFileSync(path.join(root, "app.html"), "utf8");
+const order = ["adaptive-engine/engine.js", "adaptive-engine/mathevo-adapter.js", "adaptive-engine/proof.js", "adaptive-ui.js", "store.js", "math-render.js", "visual-lab.js", "app.js", "account.js"].map(name => appHtml.indexOf('src="' + name + "?"));
+assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), "app.html : scripts absents ou mal ordonnés.");
+const ids = [...appHtml.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
+assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), [], "app.html : identifiants dupliqués.");
+// Chaque fichier préchargé hors ligne existe et correspond à la version demandée par la page.
+const core = JSON.parse(fs.readFileSync(path.join(root, "sw.js"), "utf8").match(/const CORE = (\[[^\]]*\]);/)[1]);
+for (const entry of core) {
+  const local = entry.replace(/^\.\//, "").split("?")[0];
+  if (local) assert.ok(fs.existsSync(path.join(root, local)), "sw.js : ressource absente " + entry);
+  if (entry.includes("?")) assert.ok(appHtml.includes('"' + entry.replace(/^\.\//, "") + '"'), "sw.js : version différente de app.html " + entry);
 }
 
 // Chaque renvoi d'une section vers un théorème existe ; les cas corrigés restent affichés au bon endroit.

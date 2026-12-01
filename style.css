@@ -901,3 +901,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(max-width:800px){.exercise-layout{grid-template-columns:minmax(0,1fr)!important}}
 
 .lab-function-choice{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;font-size:12px}.lab-function-choice select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:8px;max-width:100%}.lab-verdict{border-radius:10px;padding:10px 12px;border:1px solid #6b3944;background:#2d1b24;color:#ffc1ca!important}.lab-verdict[data-ok="1"]{border-color:#2f6a57;background:#14302b;color:#a8f0d6!important}
+
+.account-wipe{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.5;margin:12px 0;color:var(--muted)}
+:where(button,a,summary,input,select,textarea):focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.account-dialog label.account-wipe{display:flex;flex-direction:row;align-items:flex-start}.account-dialog label.account-wipe input{width:16px;height:16px;min-height:0;flex:0 0 16px;margin:2px 0 0;padding:0}

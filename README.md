@@ -55,3 +55,28 @@ Consulter :
 - Définir les offres et le paiement seulement après validation du produit et de ses obligations.
 
 Cette version est une bêta technique avancée, mais pas encore prête pour une ouverture publique large ni une commercialisation. Suivre la [checklist de préparation à la bêta](BETA_LAUNCH_CHECKLIST.md). Le déploiement technique ne vaut pas validation pédagogique, juridique ou commerciale.
+
+## Organisation du code
+
+| Fichier | Responsabilité |
+| --- | --- |
+| `app.js` | Vues, navigation, cours, exercices, révisions, tuteur. |
+| `math-render.js` | Rendu des textes et des formules. |
+| `visual-lab.js`, `diagonalisation.js` | Laboratoire visuel et animations. |
+| `store.js` | Sauvegarde locale, copies de secours, règle de synchronisation. |
+| `account.js` | Comptes, abonnement, synchronisation. |
+| `adaptive-engine/`, `adaptive-ui.js` | Parcours adaptatif et bilans Proof. |
+| `backend/` | Worker de paiement et schéma SQL (déploiement séparé). |
+
+`app-notebook.html` et `landing.html` ne sont plus que des redirections. Après toute modification d'un fichier, mettre à jour son numéro de version dans `app.html` et `sw.js` (le contrôle qualité vérifie leur cohérence).
+
+## Tests
+
+```bash
+node scripts/validate-content.cjs
+node adaptive-engine/tests.js
+node adaptive-engine/integration-tests.js
+node --test tests/unit.test.cjs tests/account.test.cjs
+```
+
+Parcours navigateur : servir le dépôt sur `localhost`, puis ouvrir `/tests/e2e.html` (refuse tout autre hôte ; l'IA est simulée). Ils ne sont pas lancés par la CI.

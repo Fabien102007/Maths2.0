@@ -23,15 +23,19 @@ Déployer `worker.js` avec les variables/secrets suivants:
 
 Configurer les routes:
 - POST `/api/checkout`
+- POST `/api/subscription`
+- POST `/api/ai-entitlement`
 - POST `/api/portal`
 - POST `/api/feedback`
 - POST `/api/stripe-webhook`
 
-La route `/api/checkout` refuse désormais de créer une nouvelle souscription si le compte possède déjà un abonnement `active` ou `trialing` dans `user_subscriptions` (HTTP 409). Cette vérification côté serveur complète le blocage visuel du bouton dans l'interface. Déployer le Worker Cloudflare après toute modification de `backend/worker.js`.
+La route `/api/checkout` refuse un nouvel achat si un abonnement `active`, `trialing`, `past_due`, `unpaid`, `incomplete` ou `paused` existe (HTTP 409). Le webhook relit toujours l'abonnement chez Stripe ; si cette lecture échoue, il répond en erreur et n'accorde rien. `ALLOWED_ORIGIN` (ou à défaut `APP_URL`) doit être défini, sinon le navigateur est bloqué par CORS. Déployer le Worker Cloudflare après toute modification de `backend/worker.js` : publier sur GitHub ne le déploie pas.
 
 Dans Stripe, créer un produit avec deux prix récurrents (mensuel et annuel), renseigner leurs deux identifiants `price_...` dans les variables Cloudflare ci-dessus, puis déclarer le webhook pour les événements `checkout.session.completed`, `customer.subscription.updated` et `customer.subscription.deleted`.
 
 ## 3. Synchronisation
+`progressSyncEnabled` doit rester à `false` tant que les points suivants ne sont pas validés : exécution de `schema.sql`, vérification des règles RLS avec deux comptes de test (aucun accès croisé en lecture ni en écriture), essai d'un conflit entre deux appareils. Le client n'écrase jamais une progression différente : il suspend la synchronisation et le signale. La résolution d'un conflit par l'utilisateur n'est pas encore proposée.
+
 Le client authentifie l'utilisateur avec Supabase Auth et synchronise son objet de progression dans `user_progress`. Les politiques RLS limitent chaque ligne à son propriétaire.
 
 ## 4. Avant mise en production

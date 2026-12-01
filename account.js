@@ -29,23 +29,45 @@
  const ready=()=>cfg.accountsEnabled===true&&!!(cfg.supabaseUrl&&cfg.supabaseAnonKey&&window.supabase?.createClient);
  const message=t=>{if(status)status.textContent=t};
  const firstNameOf=s=>String(s?.user?.user_metadata?.first_name||s?.user?.user_metadata?.full_name||s?.user?.user_metadata?.name||"").trim()||String(readProfile().firstName||"").trim();
+ const STORE=window.MathEvoStore;
+ const SYNC_META_KEY="maths2_sync_v1";
+ const readSyncMeta=()=>{try{return JSON.parse(localStorage.getItem(SYNC_META_KEY)||"null")}catch{return null}};
+ let syncing=false;
+ const runSync=async()=>{
+   const userId=session.user.id;
+   const loaded=STORE.load(localStorage,()=>({}));
+   if(loaded.problem)throw new Error("la sauvegarde locale est illisible");
+   const local=loaded.state;
+   const {data:cloud,error}=await client.from("user_progress").select("state,updated_at").eq("user_id",userId).maybeSingle();
+   if(error)throw error;
+   const action=STORE.decideSync({local,cloud,meta:readSyncMeta(),userId});
+   const remember=(state,cloudUpdatedAt)=>localStorage.setItem(SYNC_META_KEY,JSON.stringify({userId,cloudUpdatedAt,fingerprint:STORE.fingerprint(state)}));
+   if(action==="conflict"){message("Synchronisation suspendue : cet appareil et ton compte contiennent des progressions différentes. Rien n'a été écrasé. Exporte une sauvegarde avant de choisir.");return;}
+   if(action==="pull"){
+     if(!STORE.backupBeforeReplace(localStorage))throw new Error("copie de secours impossible, rien n'a été remplacé");
+     const saved=STORE.persist(localStorage,cloud.state);
+     if(!saved.ok)throw saved.error;
+     remember(cloud.state,cloud.updated_at);
+     document.dispatchEvent(new CustomEvent("maths2:state-replaced"));
+     message("Progression de ton compte restaurée sur cet appareil.");return;
+   }
+   if(action==="push"){
+     const now=new Date().toISOString(),row={user_id:userId,state:local,updated_at:now};
+     // La mise à jour n'a lieu que si la ligne en ligne n'a pas changé depuis sa lecture.
+     const query=cloud?client.from("user_progress").update(row).eq("user_id",userId).eq("updated_at",cloud.updated_at):client.from("user_progress").insert(row);
+     const {data:written,error:writeError}=await query.select("updated_at");
+     if(writeError)throw writeError;
+     if(!written?.length){message("La version en ligne vient de changer. Rien n'a été écrasé.");return;}
+     remember(local,written[0].updated_at);
+   }else if(cloud)remember(local,cloud.updated_at);
+   message("Connecté : progression synchronisée avec ton compte.");
+ };
  const syncProgress=async()=>{
-   if(!client||!session||cfg.progressSyncEnabled!==true)return;
-   try{
-     const local=JSON.parse(localStorage.getItem("maths4_studio_v1")||"{}");
-     const {data,error}=await client.from("user_progress").select("state,updated_at").eq("user_id",session.user.id).maybeSingle();
-     if(error)throw error;
-     const localDate=local.updatedAt||"1970-01-01",cloudDate=data?.updated_at||"1970-01-01";
-     if(data?.state&&new Date(cloudDate)>new Date(localDate)){
-       localStorage.setItem("maths4_studio_v1",JSON.stringify(data.state));
-       message("Une progression cloud plus récente a été restaurée. Recharge l'application pour l'afficher.");
-     }else{
-       const now=new Date().toISOString();
-       const {error:upsertError}=await client.from("user_progress").upsert({user_id:session.user.id,state:{...local,updatedAt:now},updated_at:now},{onConflict:"user_id"});
-       if(upsertError)throw upsertError;
-       message("Connecté : progression synchronisée avec ton compte.");
-     }
-   }catch(e){message("Compte connecté, mais synchronisation non terminée : "+e.message);}
+   if(!client||!session||cfg.progressSyncEnabled!==true||syncing)return;
+   syncing=true;
+   try{await runSync();}
+   catch(e){message("Compte connecté, mais synchronisation non terminée : "+e.message);}
+   finally{syncing=false;}
  };
  const callWorker=async(path,body={})=>{
    if(!session?.access_token||!cfg.workerUrl)throw new Error("Le service de compte n'est pas encore configuré.");
@@ -72,6 +94,9 @@
        catch(error){subscriptionError=error;}
      }
      const premiumActive=subscription?.active===true;
+     // Un ancien Worker ne renvoie pas « manageable » : on se fie alors au statut.
+     const hasSubscription=premiumActive||subscription?.manageable===true||["past_due","unpaid","incomplete","paused"].includes(subscription?.status);
+     const paymentIssue=hasSubscription&&["past_due","unpaid","incomplete","paused"].includes(subscription?.status);
      premiumActiveState=premiumActive;
      document.dispatchEvent(new CustomEvent("maths2:subscription-updated",{detail:{active:premiumActive}}));
      const planStatus=document.getElementById("accountPlanStatus");
@@ -80,15 +105,16 @@
        else if(premiumActive){
          const end=subscription.currentPeriodEnd?new Date(subscription.currentPeriodEnd):null;
          planStatus.textContent="Premium actif"+(end&&!Number.isNaN(end.getTime())?" · prochaine échéance le "+end.toLocaleDateString("fr-FR"):"");
-       }else planStatus.textContent="Offre gratuite · aucun abonnement actif";
+       }else if(paymentIssue)planStatus.textContent="Abonnement à régulariser : ouvre « Gérer mon abonnement » pour mettre à jour le paiement.";
+       else planStatus.textContent="Offre gratuite · aucun abonnement actif";
      }
      // Le Worker vérifie lui-même les abonnements déjà actifs lors du checkout. Une panne ponctuelle de lecture du statut ne doit pas bloquer le bouton d'achat.
-     upgradeButtons.forEach(button=>{button.disabled=!billingReady||premiumActive;});
+     upgradeButtons.forEach(button=>{button.disabled=!billingReady||premiumActive||paymentIssue;});
      const monthly=document.getElementById("accountUpgrade");if(monthly)monthly.textContent=premiumActive?"Abonnement Premium actif":"Choisir le mensuel · 5,99 €/mois";
      const annual=document.getElementById("accountUpgradeAnnual");if(annual)annual.textContent=premiumActive?"Abonnement Premium actif":"Choisir l'annuel · 49,99 €/an";
      const previewMonthly=document.getElementById("accountUpgradePreview");if(previewMonthly)previewMonthly.textContent=premiumActive?"Abonnement Premium actif":"Choisir le mensuel · 5,99 €/mois";
      const previewAnnual=document.getElementById("accountUpgradePreviewAnnual");if(previewAnnual)previewAnnual.textContent=premiumActive?"Abonnement Premium actif":"Choisir l'annuel · 49,99 €/an";
-     if(manage){manage.disabled=!billingReady||!premiumActive;manage.textContent=premiumActive?"Gérer mon abonnement":"Aucun abonnement actif";}
+     if(manage){manage.disabled=!billingReady||!(hasSubscription||subscription?.manageable);manage.textContent=hasSubscription||subscription?.manageable?"Gérer mon abonnement":"Aucun abonnement actif";}
      if(feedback)feedback.disabled=!billingReady;
      open.textContent="Mon compte · connecté";
      message("Connecté avec "+s.user.email+".");
@@ -182,7 +208,17 @@
    }
    message("Prénom enregistré : "+firstName+".");
  });
- document.getElementById("accountSignOut")?.addEventListener("click",async()=>{await client?.auth.signOut();await refresh(null)});
+ document.getElementById("accountSignOut")?.addEventListener("click",async()=>{
+   const wipe=document.getElementById("accountWipeOnSignOut")?.checked===true;
+   if(wipe&&!confirm("Effacer de cet appareil la progression, les notes et le prénom ? Cette action est définitive : exporte une sauvegarde avant si tu en as besoin."))return;
+   await client?.auth.signOut();
+   if(wipe){
+     [STORE.KEY,STORE.CORRUPT_KEY,STORE.BEFORE_REPLACE_KEY,SYNC_META_KEY,PROFILE_KEY].forEach(key=>localStorage.removeItem(key));
+     document.dispatchEvent(new CustomEvent("maths2:state-replaced"));
+   }
+   await refresh(null);
+   if(wipe)message("Déconnecté. Les données MathEvo de cet appareil ont été effacées.");
+ });
  document.getElementById("accountManagePlan")?.addEventListener("click",async()=>{
    try{const data=await callWorker("/api/portal");if(data.url)location.href=data.url;}catch(e){message(e.message);}
  });
@@ -201,6 +237,12 @@
    if(signUp)signUp.disabled=true;
    const signIn=document.getElementById("accountSignIn");
    if(signIn)signIn.disabled=true;
+ }
+ const payment=new URLSearchParams(location.search).get("payment");
+ if(payment==="success"||payment==="cancelled"){
+   showAccount();
+   const note=document.getElementById("accountPaymentReturn");
+   if(note){note.hidden=false;note.textContent=payment==="success"?"Retour du paiement. L'accès Premium s'active dès que Stripe le confirme au serveur ; recharge la page si le statut n'a pas changé.":"Paiement annulé : aucun changement n'a été fait.";}
  }
  if(location.hash==="#account")showAccount();
 })();

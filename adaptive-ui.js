@@ -104,12 +104,12 @@
       ? '<div class="ad-grid">' + statusCard(ctx, adaptive, scoped) + gapsCard(ctx, adaptive, all) + progressCard(ctx, adaptive, ctx.dueCount()) + '</div>'
       : '<p class="panel subtle">Le profil adaptatif est désactivé : tes nouvelles réponses ne sont pas analysées.</p>';
     host.innerHTML = header + cards + '<div class="ad-privacy"><label><input type="checkbox" id="adEnabled"' + (adaptive.enabled ? " checked" : "") + '> Enrichir mon profil avec mes réponses (conservé sur cet appareil)</label>' +
-      '<button type="button" class="text-btn" id="adErase">Effacer mon profil adaptatif</button><small>Niveaux calculés à partir de tes auto-évaluations et des bilans que tu confirmes : ce ne sont pas des notes certifiées.</small></div>';
+      '<button type="button" class="text-btn" id="adErase">Effacer mon suivi pédagogique</button><small>Niveaux calculés à partir de tes auto-évaluations et des bilans que tu confirmes : ce ne sont pas des notes certifiées.</small></div>';
     if (wasOpen) host.querySelector(".ad-details")?.setAttribute("open", "");
     host.querySelector("#adLevel").onchange = event => ctx.updateAdaptive({ level: event.target.value });
     host.querySelector("#adEnabled").onchange = event => ctx.updateAdaptive({ enabled: event.target.checked });
     host.querySelector("#adErase").onclick = () => {
-      if (confirm("Effacer le profil adaptatif (preuves de maîtrise et erreurs) ? Tes exercices, notes et sujets sont conservés.")) ctx.eraseAdaptive();
+      if (confirm("Effacer tout ton suivi (tentatives, réussites, diagnostic, bilans Proof, révisions programmées) ? Tes notes, brouillons et sujets sont conservés. Action définitive.")) ctx.eraseAdaptive();
     };
     host.querySelectorAll("[data-ad-course]").forEach(b => b.onclick = () => ctx.openCourse(b.dataset.adCourse));
   }

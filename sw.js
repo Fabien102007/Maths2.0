@@ -1,5 +1,5 @@
-const CACHE = "mathevo-runtime-v86";
-const CORE = ["./", "./index.html", "./app.html", "./app-notebook.html", "./landing.html", "./style.css", "./app.js", "./style-notebook-tools.css?v=3", "./app-notebook-tools.js?v=3", "./adaptive-engine/engine.js?v=20261201-adaptive1", "./adaptive-engine/mathevo-adapter.js?v=20261201-lot1", "./adaptive-engine/proof.js?v=20261201-adaptive1", "./adaptive-ui.js?v=20261201-adaptive1", "./account.js", "./config.js", "./data.js", "./curriculum.js", "./privacy.html", "./legal.html", "./manifest.webmanifest", "./assets/icon.svg"];
+const CACHE = "mathevo-runtime-v87";
+const CORE = ["./","./index.html","./app.html","./app-notebook.html","./landing.html","./privacy.html","./legal.html","./manifest.webmanifest","./assets/icon.svg","./data.js","./curriculum.js","./style.css?v=20261201-p2","./config.js?v=20261201-p2","./adaptive-engine/engine.js?v=20261201-p2","./adaptive-engine/mathevo-adapter.js?v=20261201-p2","./adaptive-engine/proof.js?v=20261201-p2","./adaptive-ui.js?v=20261201-p2","./store.js?v=20261201-p2","./math-render.js?v=20261201-p2","./visual-lab.js?v=20261201-p2","./app.js?v=20261201-p2","./account.js?v=20261201-p2","./diagonalisation.js?v=20261201-p2"];
 
 self.addEventListener("install", event => {
   self.skipWaiting();

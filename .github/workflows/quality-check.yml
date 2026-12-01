@@ -3,27 +3,6 @@ name: Mathevo quality gate
 on:
   push:
     branches: [main]
-    paths:
-      - "app.html"
-      - "index.html"
-      - "landing.html"
-      - "privacy.html"
-      - "legal.html"
-      - "sw.js"
-      - "app.js"
-      - "app-notebook-tools.js"
-      - "app-notebook.html"
-      - "style-notebook-tools.css"
-      - "adaptive-ui.js"
-      - "adaptive-engine/**"
-      - "diagonalisation.js"
-      - "data.js"
-      - "curriculum.js"
-      - "style.css"
-      - "manifest.webmanifest"
-      - "assets/**"
-      - "scripts/**"
-      - ".github/workflows/quality-check.yml"
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -43,18 +22,12 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: |
-          node --check app.js
-          node --check diagonalisation.js
-          node --check data.js
-          node --check curriculum.js
-          node --check account.js
-          node --check adaptive-ui.js
-          node --check adaptive-engine/engine.js
-          node --check adaptive-engine/mathevo-adapter.js
-          node --check adaptive-engine/proof.js
+          for file in *.js adaptive-engine/*.js; do node --check "$file"; done
+          node --input-type=module --check < backend/worker.js
       - name: Validate product content and local resources
         run: node scripts/validate-content.cjs
-      - name: Test the adaptive engine
+      - name: Run unit tests
         run: |
           node adaptive-engine/tests.js
           node adaptive-engine/integration-tests.js
+          node --test tests/unit.test.cjs tests/account.test.cjs
