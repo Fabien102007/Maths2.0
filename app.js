@@ -354,8 +354,8 @@ function renderDiagnosticPanel(){
  $("#diagnosticFinish").onclick=()=>{const result={};q.querySelectorAll('[data-diagnostic-score][aria-pressed="true"]').forEach(b=>result[b.dataset.diagnosticTopic]=Number(b.dataset.diagnosticScore));state.diagnostic={completedAt:Date.now(),scores:result,version:1};save();renderProgress();toast("Diagnostic enregistré. Tes exercices sont priorisés.")};
  };
 }
-function startIntelligentExam(){if(window.Maths2Account?.isPremium!==true){$("#accountOpen")?.click();toast("Les examens blancs intelligents sont réservés à Premium.");return}const level=$("#examLevel")?.value||"L1",category=$("#examCategory")?.value||"Mixte",duration=Number($("#examDuration")?.value||60);const prompt='Crée un examen blanc intelligent de mathématiques de niveau '+level+', domaine '+category+', durée '+duration+' minutes. Donne plusieurs exercices progressifs, un barème total sur 20, les compétences évaluées et les consignes. Ne donne pas le corrigé. Attends que l’étudiant rende sa copie. Adapte le sujet aux résultats du diagnostic et aux tentatives connus : '+JSON.stringify({diagnostic:state.diagnostic?.scores||{},attempts:Object.fromEntries(Object.entries(state.attempts||{}).map(([k,v])=>[k,{lastScore:v.lastScore,total:v.total}]))})+'.';activeMode="exam";activeTutorContext={type:"intelligent_exam",level,category,duration};$(".mode").forEach(b=>b.classList.toggle("active",b.dataset.mode==="exam"));$("#chatInput").value=prompt;go("tutor");sendChat()}
-function submitIntelligentExam(){if(window.Maths2Account?.isPremium!==true){$("#accountOpen")?.click();toast("La correction des examens est réservée à Premium.");return}const answer=$("#examAnswer")?.value.trim();if(!answer){toast("Ajoute tes réponses avant de demander la correction.");return}activeMode="exam";activeTutorContext={type:"intelligent_exam_correction",level:$("#examLevel")?.value||"L1",category:$("#examCategory")?.value||"Mixte"};$(".mode").forEach(b=>b.classList.toggle("active",b.dataset.mode==="exam"));$("#chatInput").value="Voici ma copie. Corrige-la avec un barème détaillé sur 20, attribue les points question par question, distingue les erreurs de calcul, de méthode et de rigueur, puis donne les corrections et les trois priorités pour viser la note maximale.\n\n"+answer;go("tutor");sendChat()}
+function startIntelligentExam(){if(!canUsePremiumAI("Les examens blancs intelligents"))return;const level=$("#examLevel")?.value||"L1",category=$("#examCategory")?.value||"Mixte",duration=Number($("#examDuration")?.value||60);const prompt='Crée un examen blanc de mathématiques de niveau '+level+', domaine '+category+', durée '+duration+' minutes. Énonce un sujet original, clair, autonome, cohérent, d’une longueur compatible avec 2 pages maximum, avec plusieurs exercices progressifs et un barème total sur 20. Décris les compétences évaluées. Ne donne pas le corrigé. Adapte les notions aux résultats du diagnostic et aux tentatives : '+JSON.stringify({diagnostic:state.diagnostic?.scores||{},attempts:Object.fromEntries(Object.entries(state.attempts||{}).map(([k,v])=>[k,{lastScore:v.lastScore,total:v.total}]))})+'.';activeMode="exam";activeTutorContext={type:"intelligent_exam",level,category,duration};$$(".mode").forEach(b=>b.classList.toggle("active",b.dataset.mode==="exam"));$("#chatInput").value=prompt;go("tutor");sendChat()}
+function submitIntelligentExam(){if(!canUsePremiumAI("La correction des examens"))return;const answer=$("#examAnswer")?.value.trim()||state.examDraft||"";if(!answer){toast("Rédige ta copie ou joins une photo avant de demander la correction.");return}activeMode="exam";activeTutorContext={type:"intelligent_exam_correction",level:$("#examLevel")?.value||state.activeExam?.level||"L1",category:$("#examCategory")?.value||"Mixte",subject:state.activeExam?.subjectText||state.activeExam?.title||""};$$(".mode").forEach(b=>b.classList.toggle("active",b.dataset.mode==="exam"));$("#chatInput").value="Voici ma copie. Corrige-la par rapport au sujet actif : "+(activeTutorContext.subject||"sujet à préciser")+". Donne un barème détaillé sur 20, attribue les points question par question, distingue les erreurs de calcul, de méthode et de rigueur, signale la première erreur qui fait perdre des points, puis donne les corrections et les trois priorités pour progresser.\n\n"+answer;go("tutor");sendChat()}
 function renderPremiumStudyPlan(){
  const host=$("#premiumStudyPlan");if(!host)return;
  if(window.Maths2Account?.isPremium!==true){
@@ -615,6 +615,40 @@ function startExerciseProofReview(id){
  go("tutor");sendChat();
 }
 function makeExamId(){return "exam-"+Date.now();}
+async function combineExamCopyImages(copyImage){
+ const subject=state.activeExam?.subjectImage;
+ if(!subject)return copyImage;
+ const load=data=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=reject;img.src=data;});
+ const [top,bottom]=await Promise.all([load(subject),load(copyImage)]);
+ const width=1400,ratioTop=top.width/top.height,ratioBottom=bottom.width/bottom.height;
+ const topH=Math.round(width/ratioTop),bottomH=Math.round(width/ratioBottom),gap=90,scale=Math.min(1,2700/(topH+bottomH+gap));
+ const canvas=document.createElement("canvas");canvas.width=Math.round(width*scale);canvas.height=Math.round((topH+bottomH+gap)*scale);
+ const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.fillStyle="#25324a";ctx.font="bold 34px Arial";ctx.fillText("SUJET",24,45);
+ ctx.drawImage(top,0,65*scale,canvas.width,topH*scale);
+ const y=(65+topH+25)*scale;ctx.fillStyle="#25324a";ctx.font="bold 34px Arial";ctx.fillText("COPIE DE L’ÉTUDIANT",24,y+34);
+ ctx.drawImage(bottom,0,y+50*scale,canvas.width,bottomH*scale);
+ return canvas.toDataURL("image/jpeg",.82);
+}
+function submitExamPhoto(){
+ if(!canUsePremiumAI("La correction d’une copie photographiée"))return;
+ if(!pendingExamCopyImage){toast("Ajoute une photo de ta copie avant l’envoi.");return;}
+ activeMode="exam";activeTutorContext={type:"exam_photo_correction",level:state.activeExam?.level||$("#examLevel")?.value||"L1",category:state.activeExam?.category||$("#examCategory")?.value||"Mixte",subject:state.activeExam?.subjectText||state.activeExam?.title||"Sujet non fourni."};
+ $("#chatInput").value="Corrige cette copie photographiée par rapport au sujet joint ou décrit dans le contexte. Établis un barème sur 20, attribue les points question par question, distingue erreur de calcul, erreur de méthode et manque de rigueur. Identifie la première étape incorrecte, fournis la correction détaillée et trois priorités de travail.";
+ Promise.resolve(state.activeExam?.subjectImage?combineExamCopyImages(pendingExamCopyImage):pendingExamCopyImage).then(combined=>{chatImage=combined;go("tutor");sendChat();}).catch(error=>toast("Impossible de préparer les images : "+error.message));
+}
+async function importExamSubjectFile(file){
+ try{const parsed=await fileToExamImage(file);setActiveExamSubject({source:"imported",title:file.name,image:parsed.image,pages:parsed.pages});$("#examImportStatus").textContent=file.name+" · "+parsed.pages+" page(s)";}
+ catch(error){$("#examImportStatus").textContent="Import impossible";toast(error.message||"Impossible de lire ce sujet.");}
+}
+async function importExamSubjectUrl(){
+ const raw=$("#examSubjectUrl")?.value.trim();if(!raw){toast("Colle d’abord un lien direct vers un PDF.");return;}
+ let url;try{url=new URL(raw);if(url.protocol!=="https:")throw new Error("Utilise un lien HTTPS.");}catch(error){toast(error.message||"Lien invalide.");return;}
+ $("#examImportStatus").textContent="Téléchargement du sujet…";
+ try{const response=await fetch(url.href,{mode:"cors"});if(!response.ok)throw new Error("Le site source a répondu HTTP "+response.status+".");const type=response.headers.get("content-type")||"";if(!type.includes("pdf")&&!url.pathname.toLowerCase().endsWith(".pdf"))throw new Error("Le lien ne semble pas pointer vers un PDF.");const blob=await response.blob();const file=new File([blob],"sujet-importé.pdf",{type:"application/pdf"});await importExamSubjectFile(file);}
+ catch(error){$("#examImportStatus").textContent="Téléchargement bloqué";toast("Import direct impossible (souvent une protection CORS du site). Télécharge le PDF puis choisis-le avec le bouton d’import. "+error.message);}
+}
+
 async function fileToExamImage(file){
  if(file.size>10*1024*1024)throw new Error("Fichier limité à 10 Mo.");
  if(file.type==="application/pdf"||file.name.toLowerCase().endsWith(".pdf")){
