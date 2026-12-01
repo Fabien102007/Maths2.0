@@ -22,7 +22,7 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: |
-          for file in *.js adaptive-engine/*.js; do node --check "$file"; done
+          for file in *.js adaptive-engine/*.js lab/*.js; do node --check "$file"; done
           node --input-type=module --check < backend/worker.js
       - name: Validate product content and local resources
         run: node scripts/validate-content.cjs
@@ -30,4 +30,4 @@ jobs:
         run: |
           node adaptive-engine/tests.js
           node adaptive-engine/integration-tests.js
-          node --test tests/unit.test.cjs tests/account.test.cjs tests/proof.test.cjs
+          node --test tests/unit.test.cjs tests/account.test.cjs tests/proof.test.cjs tests/lab.test.cjs

@@ -62,7 +62,7 @@ Cette version est une bêta technique avancée, mais pas encore prête pour une 
 | --- | --- |
 | `app.js` | Vues, navigation, cours, exercices, révisions, tuteur. |
 | `math-render.js` | Rendu des textes et des formules. |
-| `visual-lab.js`, `diagonalisation.js` | Laboratoire visuel et animations. |
+| `lab-loader.js`, `lab/` | Labo visuel chargé à la demande : calculs (`math.js`), moteur 2D/3D (`plot.js`), interface (`shell.js`), expériences. |
 | `store.js` | Sauvegarde locale, copies de secours, règle de synchronisation. |
 | `account.js` | Comptes, abonnement, synchronisation. |
 | `adaptive-engine/`, `adaptive-ui.js` | Parcours adaptatif et bilans Proof. |
@@ -76,7 +76,7 @@ Cette version est une bêta technique avancée, mais pas encore prête pour une 
 node scripts/validate-content.cjs
 node adaptive-engine/tests.js
 node adaptive-engine/integration-tests.js
-node --test tests/unit.test.cjs tests/account.test.cjs
+node --test tests/unit.test.cjs tests/account.test.cjs tests/proof.test.cjs tests/lab.test.cjs
 ```
 
 Parcours navigateur : servir le dépôt sur `localhost`, puis ouvrir `/tests/e2e.html` (refuse tout autre hôte ; l'IA est simulée). Ils ne sont pas lancés par la CI.

@@ -55,11 +55,14 @@
     const transfer = new w.DataTransfer(); transfer.items.add(new w.File([blob], "copie.png", { type: "image/png" }));
     q("#proofPhoto").files = transfer.files; q("#proofPhoto").dispatchEvent(new w.Event("change")); await wait(500);
   }
+  const only = new URLSearchParams(location.search).get("only");
   async function test(name, fn) {
+    if (only && !name.startsWith(only)) return;
     const before = errors.length;
     try {
       await fn();
-      const added = errors.slice(before);
+      // Avis du navigateur quand une transition visuelle entre deux pages est abandonnée par un rechargement rapide du test.
+      const added = errors.slice(before).filter(message => !/Transition was skipped/.test(message));
       check(!added.length, "erreurs de console : " + added.slice(0, 3).join(" | "));
       results.push({ name, ok: true });
     } catch (error) { results.push({ name, ok: false, detail: error.message }); }
@@ -249,25 +252,205 @@
       check(localStorage.getItem("maths4_studio_v1__avant_remplacement") === null, "copie du suivi conservée");
     });
 
-    await test("labo : les 14 visualisations et la diagonalisation s'affichent", async () => {
+    /* ---------- Labo visuel ---------- */
+    let lab;
+    async function openLab() {
       await nav("visuals");
-      const select = q("#labType"); q("#visualLibrary").hidden = true; q("#visualDetail").hidden = false; q("#diagSpecialLab").hidden = true; q("#genericVisualLab").hidden = false;
-      const ids = [...select.options].map(o => o.value); check(ids.length === 14, "nombre : " + ids.length);
-      for (const id of ids) { select.value = id; select.onchange(); await wait(180); check(q("#labCanvas").width > 0, id); }
-      for (const tab of qq("[data-diag-tab]")) { tab.click(); await wait(100); }
+      for (let n = 0; n < 60 && !w.MathEvoLabInstance; n++) await wait(100);
+      lab = w.MathEvoLabInstance; check(lab, "labo non chargé"); await wait(200);
+      // Le navigateur suspend requestAnimationFrame dans un panneau masqué : on le remplace pour tester l'animation.
+      w.requestAnimationFrame = callback => w.setTimeout(() => callback(w.performance.now()), 16);
+      w.cancelAnimationFrame = id => w.clearTimeout(id);
+    }
+    const picture = () => { lab.flush(); return lab.canvas.toDataURL() + "|" + q("#labInfo").dataset.html + "|" + q("#labStatus").textContent; };
+    const readable = () => q("#labInfo").textContent + " " + q("#labStatus").textContent + " " + (q("#labInfo").dataset.html || "");
+    const badText = () => /NaN|undefined|Infinity|\[object/.test(readable());
+    const input = (element, value, type) => { element.value = value; element.dispatchEvent(new w.Event(type || "input", { bubbles: true })); };
+    const control = key => q('[data-control="' + key + '"]');
+    const definition = key => lab.current.controls.find(c => c.key === key);
+    // Contrôles qui n'agissent que dans une situation précise : on l'installe avant de les tester.
+    const prerequisites = { "taylor.radius": { kind: "log" }, "fourier.A": { kind: "exponential" }, "series.p": { kind: "riemann" }, "limit.epsilon": {}, "explorer.b": {}, "eigen.lines": {} };
+
+    await test("labo : catalogue, onglets, recherche et chargement à la demande", async () => {
+      await boot(); check(!w.MathEvoLab, "le labo est chargé avant d'être ouvert");
+      await openLab(); const analysis = qq(".lab-card").length; q('[data-lab-category="Algèbre"]').click(); await wait(100); const algebra = qq(".lab-card").length;
+      check(analysis === 15 && algebra === 10, "cartes : " + analysis + " + " + algebra);
+      input(q(".lab-search"), "gram"); check(qq(".lab-card").filter(c => !c.hidden).length === 1, "recherche");
     });
-    await test("labo : parcours par les cartes et retour", async () => {
-      await boot(); await nav("visuals");
-      q('#visualThemes [data-visual-category="Analyse"]').click(); await wait(200);
-      q("[data-visual-level]").click(); await wait(200); q("[data-visual-chapter]").click(); await wait(200); q("[data-visual-id]").click(); await wait(300);
-      check(!q("#visualDetail").hidden, "détail non affiché"); q("#visualBackCards").click(); await wait(200);
-      check(q("#visualDetail").hidden, "retour inopérant");
+
+    await test("labo : les 25 expériences s'ouvrent, dessinent et affichent des formules valides", async () => {
+      await openLab(); const problems = [];
+      for (const item of lab.list()) {
+        if (!lab.open(item.id)) { problems.push(item.id + " introuvable"); continue; }
+        lab.flush(); await wait(120);
+        const c = lab.canvas, pixels = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, colors = new Set();
+        for (let k = 0; k < pixels.length; k += 4 * 97) colors.add((pixels[k] >> 4) + "," + (pixels[k + 1] >> 4) + "," + (pixels[k + 2] >> 4));
+        if (colors.size < 4) problems.push(item.id + " : dessin vide");
+        if (badText()) problems.push(item.id + " : valeur invalide affichée");
+        if (q("#labRoot mjx-merror, #labRoot [data-mjx-error]")) problems.push(item.id + " : formule en erreur");
+        const copy = q("#labInfo").cloneNode(true); copy.querySelectorAll("mjx-container").forEach(n => n.remove());
+        if (/\\[a-zA-Z]{2,}/.test(copy.textContent)) problems.push(item.id + " : LaTeX brut " + copy.textContent.match(/.{0,20}\\[a-zA-Z]{2,}.{0,20}/)[0]);
+      }
+      check(!problems.length, problems.slice(0, 8).join(" ; "));
     });
-    await test("cours : une fiche s'ouvre et mène à sa visualisation", async () => {
+
+    await test("labo : chaque contrôle modifie réellement la représentation", async () => {
+      await openLab(); const dead = []; let tested = 0;
+      for (const item of lab.list()) {
+        lab.open(item.id);
+        for (const c of lab.current.controls) {
+          lab.open(item.id); w.confirm = () => true;
+          for (const [key, value] of Object.entries(prerequisites[item.id + "." + c.key] || {})) { lab.set(key, value); }
+          const box = control(c.key); if (!box || box.hidden) { dead.push(item.id + "." + c.key + " masqué"); continue; }
+          const before = picture();
+          if (c.type === "range") { const current = Number(lab.state[c.key]); const target = Math.abs(c.max - current) > Math.abs(current - c.min) ? c.max : c.min; input(box.querySelector("input"), target); }
+          else if (c.type === "select") { const select = box.querySelector("select"); const other = [...select.options].map(o => o.value).find(v => v !== select.value); input(select, other, "change"); }
+          else if (c.type === "toggle") box.querySelector("input").click();
+          else if (c.type === "text") input(box.querySelector("input"), "x^2-1");
+          else if (c.type === "matrix") input(box.querySelectorAll("input")[0], "-3");
+          tested++;
+          if (picture() === before) dead.push(item.id + "." + c.key);
+          if (c.type === "matrix") {
+            for (let index = 1; index < 4; index++) { const previous = picture(); input(box.querySelectorAll("input")[index], String(-3 - index)); tested++; if (picture() === previous) dead.push(item.id + "." + c.key + "[" + index + "]"); }
+            const presets = box.querySelector("[data-preset]");
+            if (presets) { const previous = picture(); input(presets, "2", "change"); tested++; if (picture() === previous) dead.push(item.id + ".exemples"); }
+          }
+        }
+      }
+      w.labControlsTested = tested;
+      check(!dead.length, dead.length + " contrôle(s) sans effet : " + dead.slice(0, 12).join(", "));
+      check(tested > 90, "trop peu de contrôles testés : " + tested);
+    });
+
+    await test("labo : valeurs extrêmes, toutes les options et cas dégénérés sans valeur invalide", async () => {
+      await openLab(); const problems = [];
+      const verify = label => { picture(); if (badText()) problems.push(label + " : " + readable().match(/.{0,40}(NaN|undefined|Infinity|\[object).{0,20}/)[0]); };
+      for (const item of lab.list()) {
+        lab.open(item.id); const selects = lab.current.controls.filter(c => c.type === "select");
+        const variants = [null].concat(selects.flatMap(c => c.options.map(o => [c.key, o[0]])));
+        for (const variant of variants) {
+          lab.open(item.id); if (variant) input(control(variant[0]).querySelector("select"), variant[1], "change");
+          for (const c of lab.current.controls.filter(c => c.type === "range")) for (const edge of [c.min, c.max, c.min <= 0 && c.max >= 0 ? 0 : c.min]) {
+            if (control(c.key).hidden) continue; input(control(c.key).querySelector("input"), edge); verify(item.id + " " + (variant ? variant.join("=") : "") + " " + c.key + "=" + edge);
+          }
+        }
+        const matrix = lab.list() && lab.current.controls.find(c => c.type === "matrix");
+        if (matrix) for (const values of [[0, 0, 0, 0], [1, 0, 0, 1], [1, 1, 0, 1], [0, -1, 1, 0], [1, 2, 2, 4], [9, 9, 9, 9], [-9, 0, 0, -9]]) { lab.set(matrix.key, values); verify(item.id + " A=" + values); }
+        for (const key of ["u", "v", "v1", "v2", "x"]) if (Array.isArray(lab.state[key])) { lab.open(item.id); lab.set(key, [0, 0]); verify(item.id + " " + key + "=0"); }
+      }
+      check(!problems.length, [...new Set(problems)].slice(0, 8).join(" ; "));
+    });
+
+    const fire = (target, type, x, y, id, pointerType) => { const r = target.getBoundingClientRect(); target.dispatchEvent(new w.PointerEvent(type, { bubbles: true, cancelable: true, pointerId: id || 1, pointerType: pointerType || "touch", button: 0, clientX: r.left + x, clientY: r.top + y })); };
+    await test("labo : chaque point manipulable se déplace au doigt (pointeur simulé)", async () => {
+      await openLab(); const stuck = []; let tested = 0;
+      for (const item of lab.list()) {
+        lab.open(item.id); if (lab.current.three) continue;
+        const ids = lab.handles().map(h => h.id);
+        for (const id of ids) {
+          lab.open(item.id); lab.flush();
+          const h = lab.handles().find(x => x.id === id), start = lab.plot.screen(h.x, h.y), before = JSON.stringify(lab.state, (k, v) => k === "cache" || k === "intersections" ? undefined : v);
+          // Deux points superposés : le premier de la liste est saisi, ce qui reste un déplacement.
+          const view = JSON.stringify(lab.plot.getView());
+          fire(lab.canvas, "pointerdown", start[0], start[1]); fire(lab.canvas, "pointermove", start[0] + 45, start[1] - 35); fire(lab.canvas, "pointerup", start[0] + 45, start[1] - 35);
+          lab.flush(); tested++;
+          const after = JSON.stringify(lab.state, (k, v) => k === "cache" || k === "intersections" ? undefined : v);
+          if (after === before || JSON.stringify(lab.plot.getView()) !== view) stuck.push(item.id + "." + id);
+        }
+      }
+      w.labHandlesTested = tested;
+      check(!stuck.length, "points immobiles ou vue déplacée à la place : " + stuck.join(", ")); check(tested >= 25, "points testés : " + tested);
+    });
+
+    await test("labo : au doigt, saisir un point bloque le défilement, toucher le fond ne le bloque pas", async () => {
+      await openLab(); lab.open("derivative"); lab.flush();
+      const touch = (x, y) => { const r = lab.canvas.getBoundingClientRect(); const t = new w.Touch({ identifier: 1, target: lab.canvas, clientX: r.left + x, clientY: r.top + y }); const e = new w.TouchEvent("touchstart", { bubbles: true, cancelable: true, touches: [t] }); lab.canvas.dispatchEvent(e); return e.defaultPrevented; };
+      const h = lab.handles()[0], p = lab.plot.screen(h.x, h.y);
+      check(touch(p[0], p[1]) === true, "le point ne retient pas le geste"); check(touch(8, 8) === false, "le fond bloque la page");
+      check(lab.canvas.style.touchAction === "pan-y", "touch-action 2D");
+    });
+
+    await test("labo : zoom, pincement, déplacement et recentrage en 2D", async () => {
+      await openLab(); lab.open("integral"); lab.flush();
+      const span = () => lab.plot.getView().spanX, initial = span(), size = lab.plot.size();
+      q('[data-view-action="in"]').click(); check(span() < initial, "zoom avant"); q('[data-view-action="out"]').click(); q('[data-view-action="out"]').click(); check(span() > initial, "zoom arrière"); q('[data-view-action="reset"]').click(); check(Math.abs(span() - initial) < 1e-9, "recentrage");
+      lab.canvas.dispatchEvent(new w.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -200, clientX: lab.canvas.getBoundingClientRect().left + 100, clientY: lab.canvas.getBoundingClientRect().top + 100 })); check(span() < initial, "molette"); q('[data-view-action="reset"]').click();
+      fire(lab.canvas, "pointerdown", 100, 100, 1); fire(lab.canvas, "pointerdown", 200, 100, 2); fire(lab.canvas, "pointermove", 320, 100, 2); fire(lab.canvas, "pointerup", 100, 100, 1); fire(lab.canvas, "pointerup", 320, 100, 2);
+      check(span() < initial * 0.8, "pincement : " + span()); q('[data-view-action="reset"]').click();
+      const cx = lab.plot.getView().cx; fire(lab.canvas, "pointerdown", size.width - 30, 25, 3, "mouse"); fire(lab.canvas, "pointermove", size.width - 110, 25, 3, "mouse"); fire(lab.canvas, "pointerup", size.width - 110, 25, 3, "mouse");
+      check(lab.plot.getView().cx > cx, "déplacement du fond");
+    });
+
+    await test("labo : rotation et zoom 3D au doigt et aux boutons", async () => {
+      await openLab();
+      for (const id of ["surface3d", "complex3d"]) {
+        lab.open(id); lab.flush(); const before = picture(), camera = lab.plot.getView();
+        fire(lab.canvas, "pointerdown", 100, 100); fire(lab.canvas, "pointermove", 180, 130); fire(lab.canvas, "pointerup", 180, 130);
+        check(lab.plot.getView().azimuth !== camera.azimuth && picture() !== before, id + " : rotation");
+        const z = lab.plot.getView().zoom; fire(lab.canvas, "pointerdown", 100, 100, 1); fire(lab.canvas, "pointerdown", 200, 100, 2); fire(lab.canvas, "pointermove", 300, 100, 2); fire(lab.canvas, "pointerup", 100, 100, 1); fire(lab.canvas, "pointerup", 300, 100, 2);
+        check(lab.plot.getView().zoom > z, id + " : pincement");
+        for (const action of ["left", "up", "in"]) { const p = picture(); q('[data-view-action="' + action + '"]').click(); check(picture() !== p, id + " bouton " + action); }
+        q('[data-view-action="reset"]').click(); check(Math.abs(lab.plot.getView().azimuth - camera.azimuth) < 1e-9, id + " recentrage");
+        check(lab.canvas.style.touchAction === "none", "touch-action 3D");
+      }
+    });
+
+    await test("labo : les animations démarrent, se mettent en pause et s'arrêtent en quittant", async () => {
+      await openLab(); const failed = [];
+      for (const item of lab.list()) {
+        lab.open(item.id); const button = q("[data-play]"); if (!button) continue;
+        const key = button.dataset.play, start = lab.state[key]; button.click(); await wait(1500);
+        if (lab.state[key] === start) failed.push(item.id + " immobile");
+        button.click(); const paused = lab.state[key]; await wait(200); if (lab.state[key] !== paused) failed.push(item.id + " pause inopérante");
+      }
+      lab.open("sequence"); q("[data-play]").click(); await nav("home"); check(!lab.animating(), "animation active après avoir quitté le labo");
+      check(!failed.length, failed.join(", "));
+    });
+
+    await test("labo : précision du tracé et valeurs affichées", async () => {
+      await openLab();
+      const colored = (x, y, rgb) => { const [px, py] = lab.plot.screen(x, y), ratio = lab.canvas.width / lab.plot.size().width, r = Math.ceil(3 * ratio); const data = lab.canvas.getContext("2d").getImageData(Math.round(px * ratio) - r, Math.round(py * ratio) - r, 2 * r + 1, 2 * r + 1).data; for (let k = 0; k < data.length; k += 4) if (Math.abs(data[k] - rgb[0]) < 45 && Math.abs(data[k + 1] - rgb[1]) < 45 && Math.abs(data[k + 2] - rgb[2]) < 45) return true; return false; };
+      const blue = [108, 178, 255];
+      lab.open("derivative"); lab.set("tangent", false); lab.set("h", 0); lab.set("a", -2);
+      for (const x of [-1.3, -0.6, 0.9, 1.7]) check(colored(x, x * x, blue), "x² absent en " + x);
+      check(!colored(1.7, 1.7 * 1.7 + 0.5, blue), "tracé trop épais");
+      lab.open("integral"); lab.set("method", "midpoint"); lab.set("n", 120); check(readable().includes("2{,}666667") || readable().includes("2,666667"), "intégrale de x² sur [0,2]");
+      lab.open("kernel"); check(readable().includes("1+1=2"), "théorème du rang");
+      lab.open("diagonalization"); lab.set("power", 3); check(/14&13/.test(readable().replace(/\s|amp;/g, "")), "A³ attendue [[14,13],[13,14]]"); check(q(".lab-video video source").getAttribute("src").includes("diagonalization_journey"), "vidéo Manim absente");
+      lab.open("sequence"); lab.set("epsilon", 0.1); lab.set("rank", 11); check(q("#labStatus").dataset.ok === "1", "N=11 doit convenir"); lab.set("rank", 10); check(q("#labStatus").dataset.ok === "0", "N=10 ne doit pas convenir");
+      lab.open("explorer"); input(control("f").querySelector("input"), "sin("); lab.flush(); check(q("#labStatus").dataset.ok === "0", "erreur de saisie non signalée");
+      lab.open("trig"); input(control("angle").querySelector("input"), 150); lab.flush(); check(control("remarkable").querySelector("select").value === "150", "menu des angles non synchronisé"); input(control("angle").querySelector("input"), 151); lab.flush(); check(control("remarkable").querySelector("select").value === "", "angle quelconque mal indiqué");
+    });
+
+    await test("labo : performance de dessin de chaque expérience", async () => {
+      await openLab(); const times = [];
+      for (const item of lab.list()) {
+        lab.open(item.id); lab.flush(); let total = 0;
+        for (let n = 0; n < 8; n++) { lab.flush(); total += lab.lastDrawTime; }
+        times.push({ id: item.id, ms: total / 8 });
+      }
+      times.sort((a, b) => b.ms - a.ms); window.labTimes = times; w.labTimes = times;
+      check(times[0].ms < 60, "dessin trop lent : " + times.slice(0, 4).map(t => t.id + " " + t.ms.toFixed(1) + " ms").join(", "));
+    });
+
+    await test("labo : 25 expériences sans débordement à 375 px", async () => {
+      await boot("", 375); await openLab(); const wide = [];
+      for (const item of lab.list()) {
+        lab.open(item.id); lab.flush(); await wait(150);
+        const extra = d.documentElement.scrollWidth - d.documentElement.clientWidth; if (extra > 1) wide.push(item.id + " +" + extra);
+        if (lab.canvas.getBoundingClientRect().width > 375) wide.push(item.id + " graphique trop large");
+      }
+      check(!wide.length, wide.join(", "));
+    });
+
+    await test("cours : chaque lien vers le labo ouvre la bonne expérience", async () => {
+      await boot();
       await nav("courses"); q('#courseThemes [data-course-category="Analyse"]').click(); await wait(150); q('[data-course-level="L1"]').click(); await wait(150);
-      q('[data-topic="limits"]').click(); await wait(500); check(q("#topicVisual"), "bouton absent"); q("#topicVisual").click(); await wait(400);
-      check(view() === "visuals" && !q("#visualDetail").hidden, "visualisation non ouverte");
+      q('[data-topic="limits"]').click(); await wait(500); check(q("#topicVisual"), "bouton absent"); q("#topicVisual").click();
+      for (let n = 0; n < 50 && !w.MathEvoLabInstance?.current; n++) await wait(100);
+      check(view() === "visuals" && w.MathEvoLabInstance.current?.id === "limit", "expérience ouverte : " + w.MathEvoLabInstance?.current?.id);
     });
+
     await test("révisions : une carte mémoire se retourne et s'évalue", async () => {
       await nav("review"); q('[data-review-category="Analyse"]').click(); await wait(150); q('[data-review-level="L1"]').click(); await wait(150);
       q('[data-review-mode="memorisation"]').click(); await wait(300); const before = state().reviewCount || 0;

@@ -42,7 +42,7 @@ function reloadState(){
  if(current==="colles")renderColleView();
 }
 const topic=id=>TOPICS.find(t=>t.id===id);
-const LAB=window.MathEvoVisualLab({$,$$,esc,typeset,animateContent:el=>animateContent(el)});
+const LAB=window.MathEvoLabLoader({$,$$,esc,typeset,typesetPlain:typesetExercise});
 const dueTopics=()=>TOPICS.filter(t=>state.reviews[t.id]&&state.reviews[t.id].due<=Date.now());
 const adaptiveOn=()=>!!state.adaptive&&state.adaptive.enabled!==false;
 const mastered=id=>adaptiveOn()?["proficient","secure"].includes(ADAPT.estimate(state.adaptive,id).level):state.attempts[id]?.independent>=2&&state.attempts[id]?.lastScore>=0.8;
@@ -134,7 +134,7 @@ function go(view,options){
  if(view==="exams")renderExamView();
  if(view==="colles")renderColleView();
  if(view==="progress")renderProgress();
- if(view==="visuals"){LAB.renderVisualLibrary();LAB.drawVisuals();}
+ if(view==="visuals")LAB.show();else LAB.pause();
  if(view==="animations")LAB.initManimLibrary();
  if(view!=="animations"){const video=$("#manimVideo");if(video)video.pause()}
  if(view==="review"){activeReviewCategory=null;activeReviewLevel=null;renderReviewStart();}
@@ -215,7 +215,7 @@ function renderTopic(id){
  const picked=adaptiveOn()?ADAPT.selectExercise(id,adaptiveStatus.level,state.adaptive,EXERCISES,{premium:premiumNow()}):null;
  const linkedExercise=picked?.exercise||EXERCISES.find(e=>e.topic===id&&(premiumNow()||e.difficulty!=="Avancé"))||EXERCISES.find(e=>e.topic===id);
  const level=["Sup","Spé"].includes(activeCourseLevel)?activeCourseLevel:courseLevelOf(t);
- const visualByTopic={limits:"limit",continuity:"continuity",derivative:"derivative",integrals:"integral",basis:"schmidt",matrices:"determinant",eigenvalues:"eigen","term-sequences":"sequence","term-functions":"derivative","term-complex":"complex3d"};
+ const visualByTopic={limits:"limit",continuity:"continuity",derivative:"derivative",integrals:"integral",series:"series",basis:"basis",matrices:"determinant",eigenvalues:"eigen",taylor:"taylor",multivariable:"gradient","linear-maps":"kernel","vector-spaces":"vectors",euclidean:"projection",trigonometry:"trig",complex:"complex3d","term-complex":"complex3d","term-sequences":"sequence","term-functions":"derivative","term-vectors":"projection","linear-systems":"linearmap","differential-equations":"slopefield"};
  const visual=visualByTopic[id]||null;
  const prerequisites=(t.prerequisites||[]).map(topic).filter(Boolean);
  const theorems=(t.theorems||[]).map((th,i)=>`<div class="theorem-card"><b>Théorème ${i+1} — ${esc(th.title)}</b><div class="theorem-statement">${richText(th.statement)}</div><details><summary>Voir la démonstration</summary><div class="theorem-proof">${proofMarkup(th.proof)}</div></details></div>`).join("");
@@ -251,7 +251,7 @@ function renderTopic(id){
  $("#topicExercise").onclick=()=>{if(linkedExercise){go("exercises");openExercise(linkedExercise.id)}else toast("Aucun exercice n’est encore associé à cette notion.")};
  $("#topicTutor").onclick=()=>openTutorWithContext("Je travaille la notion « "+t.title+" ».\n\n"+t.summary+"\n\nAide-moi à comprendre la méthode avec un indice progressif, sans donner directement la solution.",{type:"course",topic:t.title,level,summary:t.summary});
  $("#topicReview").onclick=()=>scheduleReview(id,1);
- if(visual)$("#topicVisual").onclick=()=>{LAB.openFromCourse(visual,()=>go("visuals"))};
+ if(visual)$("#topicVisual").onclick=()=>{LAB.openExperience(visual,()=>go("visuals"))};
  typeset($("#courseDetail"));
 }
 function exerciseLevelOf(e){const t=topic(e.topic);const raw=t?.level==="Prépa"?"Prépa":(e.level||courseLevelOf(t||{}));return raw==="Lycée"?"Terminale":raw;}
@@ -1004,7 +1004,7 @@ function init(){
   if(window.__maths20InitDone)return;
   window.__maths20InitDone=true;
  sanitizeImportedState();ensureAdaptive();
- initThemePicker();LAB.bind();
+ initThemePicker();
  $$("[data-view]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.view)));$$("[data-go]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.go)));
  $("#mobileMenu").onclick=()=>{const opening=!$("#sidebar").classList.contains("open");if(opening){$("#sidebar").classList.add("open");$("#sidebarBackdrop").classList.add("visible");document.body.classList.add("sidebar-open");}else closeMobileSidebar();};
  $("#sidebarBackdrop").onclick=closeMobileSidebar;

@@ -71,14 +71,11 @@ for (const file of htmlFiles) {
   }
 }
 
-const modules = ["app.js", "math-render.js", "visual-lab.js"];
+const modules = ["app.js", "math-render.js", "lab-loader.js"];
 const appScript = modules.map(name => fs.readFileSync(path.join(root, name), "utf8")).join("\n");
 assert.ok(appScript.includes("async function sendChat(){"), "Le tuteur doit conserver son gestionnaire de requête asynchrone.");
 assert.ok(appScript.includes("function openTutorWithContext(message,context=null){"), "Les cours et exercices doivent pouvoir ouvrir le tuteur contextuel.");
 assert.ok(appScript.includes('$$("#tutorModes .mode").forEach'), "Le changement de mode du tuteur doit cibler tous les boutons.");
-assert.ok(appScript.includes('labType==="trig"?[-1,0,1]'), "Le cercle trigonométrique doit conserver des graduations dans le cadre.");
-assert.ok(appScript.includes('const base=[.65,.38],image=[base[0]*v,base[1]*v]'), "La visualisation des valeurs propres doit montrer Av = λv.");
-assert.ok(appScript.includes('"fourier","eigen"].includes(labType)'), "Les légendes propres des visualisations doivent être préservées.");
 assert.ok(appScript.includes("function scheduleCardReview(card,quality){") && appScript.includes("state.cardReviews[key]="), "Chaque flashcard doit conserver son propre calendrier de révision.");
 assert.ok(appScript.includes('go("home",{history:false});typeset(document.body);'), "L'application doit s'ouvrir sur la vue d'ensemble.");
 assert.ok(appScript.includes('listHost.hidden=!!activeTopic') && appScript.includes('course-detail-open'), "La fiche d'un cours doit s'afficher seule après sélection.");
@@ -89,7 +86,7 @@ assert.ok(appScript.includes('$("#courseDetail [data-course-anchor]").forEach'),
 assert.ok(appScript.includes('typeset($("#courseDetail"))'), "Les formules LaTeX des fiches cours doivent être composées.");
 
 // Garde-fous : sélection multiple écrite avec $() et fonctions redéclarées (la dernière écrase la première).
-const scripts = [...modules, "account.js", "store.js", "adaptive-ui.js", "diagonalisation.js"];
+const scripts = [...modules, "account.js", "store.js", "adaptive-ui.js", "lab/math.js", "lab/plot.js", "lab/shell.js", "lab/analysis.js", "lab/algebra.js"];
 for (const name of scripts) {
   const source = fs.readFileSync(path.join(root, name), "utf8");
   assert.ok(!/(^|[^$])\$\((?:"[^"]*"|'[^']*')\)\.forEach/.test(source), name + " : utiliser $$() pour parcourir plusieurs éléments.");
@@ -101,7 +98,7 @@ for (const copy of ["app-notebook-tools.js", "style-notebook-tools.css", "ai-con
   assert.ok(!fs.existsSync(path.join(root, copy)), copy + " : fichier en double ou inutilisé.");
 }
 const appHtml = fs.readFileSync(path.join(root, "app.html"), "utf8");
-const order = ["adaptive-engine/engine.js", "adaptive-engine/mathevo-adapter.js", "adaptive-engine/proof.js", "adaptive-ui.js", "store.js", "math-render.js", "visual-lab.js", "app.js", "account.js"].map(name => appHtml.indexOf('src="' + name + "?"));
+const order = ["adaptive-engine/engine.js", "adaptive-engine/mathevo-adapter.js", "adaptive-engine/proof.js", "adaptive-ui.js", "store.js", "math-render.js", "lab-loader.js", "app.js", "account.js"].map(name => appHtml.indexOf('src="' + name + "?"));
 assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), "app.html : scripts absents ou mal ordonnés.");
 const ids = [...appHtml.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
 assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), [], "app.html : identifiants dupliqués.");
@@ -110,7 +107,7 @@ const core = JSON.parse(fs.readFileSync(path.join(root, "sw.js"), "utf8").match(
 for (const entry of core) {
   const local = entry.replace(/^\.\//, "").split("?")[0];
   if (local) assert.ok(fs.existsSync(path.join(root, local)), "sw.js : ressource absente " + entry);
-  if (entry.includes("?")) assert.ok(appHtml.includes('"' + entry.replace(/^\.\//, "") + '"'), "sw.js : version différente de app.html " + entry);
+  if (entry.includes("?") && !local.startsWith("lab/")) assert.ok(appHtml.includes('"' + entry.replace(/^\.\//, "") + '"'), "sw.js : version différente de app.html " + entry);
 }
 
 // Chaque renvoi d'une section vers un théorème existe ; les cas corrigés restent affichés au bon endroit.
@@ -132,6 +129,20 @@ for (const t of topics) {
     assert.ok(steps.every(step => (step.match(/\$/g) || []).length % 2 === 0), "Formule non fermée : " + t.id + " / " + theorem.title);
   }
 }
+
+// Labo : identifiants uniques, fiches complètes, et chaque lien depuis un cours mène à une expérience.
+const labContext = vm.createContext({ console });
+for (const name of ["math", "plot", "shell", "analysis", "algebra"]) vm.runInContext(fs.readFileSync(path.join(root, "lab", name + ".js"), "utf8"), labContext, { filename: name });
+const experiences = labContext.MathEvoLab.experiences;
+unique(experiences, "Expériences du labo");
+assert.ok(experiences.length >= 25, "Le labo doit proposer au moins 25 expériences.");
+for (const e of experiences) assert.ok(e.title && e.desc && e.question && e.insight && e.chapter && e.controls.length && e.draw && e.info, "Fiche d'expérience incomplète : " + e.id);
+const links = appScript.match(/const visualByTopic=(\{[^}]*\});/)[1];
+for (const [topicId, experienceId] of Object.entries(vm.runInContext("(" + links + ")", labContext))) {
+  assert.ok(topicIds.has(topicId) && experiences.some(e => e.id === experienceId), "Lien cours → labo invalide : " + topicId + " → " + experienceId);
+}
+const loaderVersion = fs.readFileSync(path.join(root, "lab-loader.js"), "utf8").match(/const VERSION="([\w-]+)"/)[1];
+for (const name of ["math", "plot", "shell", "analysis", "algebra"]) assert.ok(core.includes("./lab/" + name + ".js?v=" + loaderVersion), "sw.js : version du labo différente du chargeur (" + name + ")");
 
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8"));
 assert.equal(manifest.start_url, "./app.html", "La PWA doit ouvrir directement l'espace de travail.");
