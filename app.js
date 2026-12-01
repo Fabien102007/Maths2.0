@@ -667,26 +667,146 @@ function renderNotebook(hostId,key){
  state.notes=state.notes||{};
  const record=state.notes[key]||(state.notes[key]={text:"",pages:[null]});
  if(!Array.isArray(record.pages)||!record.pages.length)record.pages=[null];
- let page=0,drawing=false,last=null,drawingPerformed=false;
- const reviewLabel=key.startsWith("exercise:")?"Envoyer à MathEvo Proof":key.startsWith("exam:")?"Envoyer mes notes à l’IA":"Faire analyser mes notes";
- host.innerHTML='<div class="notebook-toolbar"><button type="button" class="btn ghost" data-note-prev>←</button><span data-note-page>Page 1 / 1</span><button type="button" class="btn ghost" data-note-next>→</button><button type="button" class="btn ghost" data-note-add>+ Page</button><button type="button" class="btn ghost" data-note-clear>Effacer la page</button></div><textarea class="notebook-text" rows="3" placeholder="Notes textuelles, idées, calculs…"></textarea><p class="notebook-help">Écris au stylet ou au doigt sur la feuille blanche. Jusqu’à 5 pages par carnet ; les notes restent sur cet appareil.</p><canvas class="notebook-canvas" width="900" height="1200" aria-label="Page de notes manuscrites"></canvas><div class="notebook-send-row"><button type="button" class="btn primary" data-note-review>'+reviewLabel+'</button><small>Envoi des pages remplies · analyse IA Premium</small></div>';
+ let page=0,drawing=false,last=null,drawingPerformed=false,activeTool="pen",activeColor="#17243a";
+ let history=[],historyIndex=-1,restoreToken=0,rulerStart=null,rulerBase=null;
+ const reviewLabel=key.startsWith("exercise:")?"Valider et envoyer à MathEvo Proof":"Valider et envoyer à l’IA";
+ host.innerHTML=
+  '<div class="notebook-toolbar">'+
+   '<button type="button" class="btn ghost" data-note-prev aria-label="Page précédente" title="Page précédente">←</button>'+
+   '<span data-note-page>Page 1 / 1</span>'+
+   '<button type="button" class="btn ghost" data-note-next aria-label="Page suivante" title="Page suivante">→</button>'+
+   '<button type="button" class="btn ghost" data-note-add>+ Page</button>'+
+  '</div>'+
+  '<textarea class="notebook-text" rows="3" placeholder="Notes textuelles, idées, calculs…"></textarea>'+
+  '<p class="notebook-help">Écris au stylet ou au doigt sur la feuille. Choisis un outil ci-dessous pour modifier ton écriture.</p>'+
+  '<div class="notebook-drawing-tools" role="toolbar" aria-label="Outils d’écriture">'+
+   '<div class="notebook-tool-group" aria-label="Outils">'+
+    '<button type="button" class="notebook-tool active" data-note-tool="pen" aria-pressed="true" title="Stylo"><span class="tool-glyph">✎</span><span>Stylo</span></button>'+
+    '<button type="button" class="notebook-tool" data-note-tool="highlighter" aria-pressed="false" title="Surligneur"><span class="tool-glyph highlighter-glyph">▰</span><span>Surligneur</span></button>'+
+    '<button type="button" class="notebook-tool" data-note-tool="eraser" aria-pressed="false" title="Gomme"><span class="tool-glyph">▱</span><span>Gomme</span></button>'+
+    '<button type="button" class="notebook-tool" data-note-tool="ruler" aria-pressed="false" title="Règle : tracer une ligne droite"><span class="tool-glyph">／</span><span>Règle</span></button>'+
+   '</div>'+
+   '<label class="notebook-color-control"><span>Couleur</span><input type="color" data-note-color value="#17243a" aria-label="Choisir la couleur du stylo"></label>'+
+   '<div class="notebook-history-tools" aria-label="Historique">'+
+    '<button type="button" class="notebook-tool history-tool" data-note-undo disabled title="Revenir en arrière" aria-label="Revenir en arrière">↶</button>'+
+    '<button type="button" class="notebook-tool history-tool" data-note-redo disabled title="Rétablir" aria-label="Rétablir">↷</button>'+
+   '</div>'+
+  '</div>'+
+  '<canvas class="notebook-canvas" width="900" height="1200" aria-label="Page de notes manuscrites"></canvas>'+
+  '<div class="notebook-send-row"><button type="button" class="btn primary" data-note-review>'+reviewLabel+'</button><small>La feuille et les notes textuelles seront jointes à l’analyse IA · Premium</small></div>';
  const text=host.querySelector(".notebook-text"),canvas=host.querySelector("canvas"),ctx=canvas.getContext("2d"),status=host.querySelector("[data-note-page]");
+ const undoButton=host.querySelector("[data-note-undo]"),redoButton=host.querySelector("[data-note-redo]"),colorInput=host.querySelector("[data-note-color]");
  text.value=record.text||"";
  text.addEventListener("input",()=>{record.text=text.value;persistStudyState();});
- const blankPage=()=>{ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.strokeStyle="#e7edf5";ctx.lineWidth=1;for(let y=72;y<canvas.height;y+=48){ctx.beginPath();ctx.moveTo(30,y);ctx.lineTo(canvas.width-30,y);ctx.stroke();}};
- const savePage=()=>{if(drawingPerformed)record.pages[page]=canvas.toDataURL("image/jpeg",.62);persistStudyState();};
- const restore=()=>{blankPage();const data=record.pages[page];drawingPerformed=typeof data==="string"&&data.startsWith("data:image/");if(drawingPerformed){const img=new Image();img.onload=()=>ctx.drawImage(img,0,0,canvas.width,canvas.height);img.src=data;}status.textContent="Page "+(page+1)+" / "+record.pages.length;host.querySelector("[data-note-prev]").disabled=page===0;host.querySelector("[data-note-next]").disabled=page>=record.pages.length-1;host.querySelector("[data-note-add]").disabled=record.pages.length>=5;};
- const point=event=>{const rect=canvas.getBoundingClientRect();return {x:(event.clientX-rect.left)*canvas.width/rect.width,y:(event.clientY-rect.top)*canvas.height/rect.height};};
- canvas.addEventListener("pointerdown",event=>{if(event.button!==0&&event.pointerType==="mouse")return;drawing=true;drawingPerformed=true;last=point(event);canvas.setPointerCapture(event.pointerId);ctx.beginPath();ctx.arc(last.x,last.y,2.1,0,Math.PI*2);ctx.fillStyle="#152033";ctx.fill();});
- canvas.addEventListener("pointermove",event=>{if(!drawing)return;const p=point(event);ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(p.x,p.y);ctx.strokeStyle="#152033";ctx.lineWidth=3.2;ctx.lineCap="round";ctx.lineJoin="round";ctx.stroke();last=p;});
- const finish=()=>{if(!drawing)return;drawing=false;last=null;savePage();};
+ const blankPage=()=>{
+  ctx.globalCompositeOperation="source-over";ctx.globalAlpha=1;
+  ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.strokeStyle="#e7edf5";ctx.lineWidth=1;
+  for(let y=72;y<canvas.height;y+=48){ctx.beginPath();ctx.moveTo(30,y);ctx.lineTo(canvas.width-30,y);ctx.stroke();}
+ };
+ const savePage=()=>{
+  if(drawingPerformed)record.pages[page]=canvas.toDataURL("image/jpeg",.84);
+  else record.pages[page]=null;
+  persistStudyState();
+ };
+ const updateHistoryButtons=()=>{
+  undoButton.disabled=historyIndex<=0;
+  redoButton.disabled=historyIndex<0||historyIndex>=history.length-1;
+ };
+ const rememberState=()=>{
+  history=history.slice(0,historyIndex+1);
+  history.push({image:canvas.toDataURL("image/png"),hasContent:drawingPerformed});
+  if(history.length>20)history.shift();
+  historyIndex=history.length-1;
+  updateHistoryButtons();
+ };
+ const applyHistory=nextIndex=>{
+  if(nextIndex<0||nextIndex>=history.length)return;
+  historyIndex=nextIndex;
+  const snapshot=history[historyIndex],token=++restoreToken,img=new Image();
+  img.onload=()=>{
+   if(token!==restoreToken)return;
+   ctx.clearRect(0,0,canvas.width,canvas.height);
+   ctx.drawImage(img,0,0,canvas.width,canvas.height);
+   drawingPerformed=snapshot.hasContent;
+   savePage();updateHistoryButtons();
+  };
+  img.src=snapshot.image;
+ };
+ const setTool=tool=>{
+  activeTool=tool;
+  host.querySelectorAll("[data-note-tool]").forEach(button=>{
+   const selected=button.dataset.noteTool===tool;
+   button.classList.toggle("active",selected);button.setAttribute("aria-pressed",selected?"true":"false");
+  });
+  canvas.dataset.tool=tool;
+  canvas.style.cursor=tool==="ruler"?"crosshair":tool==="eraser"?"cell":"crosshair";
+ };
+ const point=event=>{
+  const rect=canvas.getBoundingClientRect();
+  return {x:(event.clientX-rect.left)*canvas.width/rect.width,y:(event.clientY-rect.top)*canvas.height/rect.height};
+ };
+ const drawSegment=(from,to)=>{
+  ctx.save();ctx.globalCompositeOperation="source-over";ctx.lineCap="round";ctx.lineJoin="round";
+  ctx.beginPath();ctx.moveTo(from.x,from.y);ctx.lineTo(to.x,to.y);
+  if(activeTool==="eraser"){ctx.globalAlpha=1;ctx.strokeStyle="#ffffff";ctx.lineWidth=29;}
+  else if(activeTool==="highlighter"){ctx.globalAlpha=.34;ctx.strokeStyle=activeColor;ctx.lineWidth=25;}
+  else{ctx.globalAlpha=1;ctx.strokeStyle=activeColor;ctx.lineWidth=3.2;}
+  ctx.stroke();ctx.restore();
+ };
+ const restore=()=>{
+  const token=++restoreToken,data=record.pages[page];
+  blankPage();drawingPerformed=typeof data==="string"&&data.startsWith("data:image/");
+  const finishRestore=()=>{
+   if(token!==restoreToken)return;
+   history=[];historyIndex=-1;rememberState();updateHistoryButtons();
+  };
+  if(drawingPerformed){
+   const img=new Image();
+   img.onload=()=>{if(token!==restoreToken)return;ctx.drawImage(img,0,0,canvas.width,canvas.height);finishRestore();};
+   img.onerror=()=>{drawingPerformed=false;finishRestore();};
+   img.src=data;
+  }else finishRestore();
+  status.textContent="Page "+(page+1)+" / "+record.pages.length;
+  host.querySelector("[data-note-prev]").disabled=page===0;
+  host.querySelector("[data-note-next]").disabled=page>=record.pages.length-1;
+  host.querySelector("[data-note-add]").disabled=record.pages.length>=5;
+ };
+ host.querySelectorAll("[data-note-tool]").forEach(button=>button.addEventListener("click",()=>setTool(button.dataset.noteTool)));
+ colorInput.addEventListener("input",()=>{activeColor=colorInput.value;});
+ undoButton.onclick=()=>applyHistory(historyIndex-1);
+ redoButton.onclick=()=>applyHistory(historyIndex+1);
+ canvas.addEventListener("pointerdown",event=>{
+  if(event.button!==0&&event.pointerType==="mouse")return;
+  event.preventDefault();drawing=true;drawingPerformed=true;last=point(event);
+  canvas.setPointerCapture(event.pointerId);
+  if(activeTool==="ruler"){rulerStart=last;rulerBase=ctx.getImageData(0,0,canvas.width,canvas.height);return;}
+  if(activeTool==="pen"||activeTool==="highlighter"){
+   drawSegment(last,{x:last.x+.1,y:last.y+.1});
+  }else if(activeTool==="eraser"){
+   drawSegment(last,{x:last.x+.1,y:last.y+.1});
+  }
+ });
+ canvas.addEventListener("pointermove",event=>{
+  if(!drawing)return;
+  const p=point(event);
+  if(activeTool==="ruler"&&rulerStart&&rulerBase){
+   ctx.putImageData(rulerBase,0,0);
+   ctx.save();ctx.globalAlpha=1;ctx.globalCompositeOperation="source-over";ctx.strokeStyle=activeColor;ctx.lineWidth=3.2;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(rulerStart.x,rulerStart.y);ctx.lineTo(p.x,p.y);ctx.stroke();ctx.restore();
+  }else if(last){drawSegment(last,p);}
+  last=p;
+ });
+ const finish=()=>{
+  if(!drawing)return;
+  drawing=false;last=null;rulerStart=null;rulerBase=null;
+  rememberState();savePage();
+ };
  ["pointerup","pointercancel","lostpointercapture"].forEach(name=>canvas.addEventListener(name,finish));
  host.querySelector("[data-note-prev]").onclick=()=>{if(page>0){savePage();page--;restore();}};
  host.querySelector("[data-note-next]").onclick=()=>{if(page<record.pages.length-1){savePage();page++;restore();}};
  host.querySelector("[data-note-add]").onclick=()=>{if(record.pages.length>=5)return;savePage();record.pages.push(null);page=record.pages.length-1;restore();persistStudyState();};
- host.querySelector("[data-note-clear]").onclick=()=>{if(confirm("Effacer le contenu de cette page ?")){record.pages[page]=null;drawingPerformed=false;blankPage();persistStudyState();}};
  host.querySelector("[data-note-review]").onclick=()=>sendNotebookToAI(key,record,savePage);
- restore();
+ restore();setTool("pen");
 }
 async function composeNotebookPages(record){
  const pages=(record.pages||[]).filter(value=>typeof value==="string"&&value.startsWith("data:image/"));
