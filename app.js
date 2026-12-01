@@ -326,6 +326,7 @@ function recordAttempt(e,score){
  const a=state.attempts[e.topic]||{independent:0,total:0,lastScore:0};a.total++;a.lastScore=score/2;a.history=Array.isArray(a.history)?a.history:[];a.history.push({score:score/2,at:Date.now(),exerciseId:e.id});if(a.history.length>20)a.history.shift();if(score===2)a.independent++;else a.independent=0;state.attempts[e.topic]=a;
  if(score===2&&!state.solved.includes(e.id))state.solved.push(e.id);
  if(score===2&&state.proofPriorities?.[e.topic])state.proofPriorities[e.topic].active=false;
+ if(score===2&&state.proofPriorities?.[e.topic])state.proofPriorities[e.topic].active=false;
  scheduleReview(e.topic,score===2?3:score===1?2:1,false);save();toast(score===2?"Réussite enregistrée. Continue à consolider !":"Tentative enregistrée : la notion reviendra dans ton parcours.");
 }
 function scheduleReview(id,quality=1,notify=true){
