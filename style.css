@@ -839,3 +839,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .exercise-level-card i{font-size:10px;white-space:normal;text-align:right}
  .course-themes{grid-template-columns:1fr}
 }
+
+/* Les éléments de titre et de retour occupent toute la largeur du choix de domaine. */
+#exerciseThemes>.study-flow-back,#exerciseThemes>.exercise-level-intro{grid-column:1/-1}
