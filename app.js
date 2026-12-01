@@ -307,23 +307,25 @@ function renderExercises(){
 function openExercise(id){const e=EXERCISES.find(x=>x.id===id);if(e){activeExerciseCategory=e.category;activeExerciseLevel=exerciseLevelOf(e);activeExerciseTrack=topic(e.topic)?.level==="Prépa"?"Sup":null;activeExerciseDifficulty=e.difficulty;activeExerciseTopic=null;activeExercise=id;}renderExercises();animateContent($("#exerciseDetail"))}
 function renderExercise(id){
  const e=EXERCISES.find(x=>x.id===id);if(!e)return;
- const topicScore=topicDiagnosticScore(e.topic),supportNotice=topicScore!==null&&topicScore<.5?`<div class="adaptive-warning">Cette compétence reste fragile (${Math.round(topicScore*100)}%). MathEvo la place parmi tes priorités : reprends les bases, puis refais un exercice sans aide.</div>`:"";
- $("#exerciseDetail").innerHTML=`<button class="exercise-back" id="exerciseBack" type="button">← Tous les exercices</button><div class="detail-top"><span class="tag">${esc(e.category)} · ${esc(e.difficulty)}</span><span class="subtle">${esc(topic(e.topic)?.title||"")}</span></div>${supportNotice}<h2>${esc(e.title)}</h2><div class="question-box">${exerciseRichText(e.question)}</div><div class="answer-area"><label for="selfAnswer">Ta démarche (facultatif, pour garder une trace)</label><textarea id="selfAnswer" rows="4" placeholder="Pose les étapes de ton raisonnement…">${esc(state.drafts?.[id]||"")}</textarea><div class="exercise-actions"><button class="btn ghost" id="hintBtn">Afficher un indice</button><button class="btn ghost" id="solutionBtn">Voir la correction</button><button class="btn ghost" id="askTutor">Demander de l'aide au tuteur</button></div><div id="hintBox" class="hint-box" hidden></div><div id="solutionBox" class="solution-box" hidden></div></div><div class="self-check"><b>Évalue ton travail en toute honnêteté</b><p>La validation repose sur ton autonomie, pas sur le simple affichage de la correction.</p><div><button class="rating-btn" data-score="0">À reprendre</button><button class="rating-btn" data-score="1">Avec aide</button><button class="rating-btn" data-score="2">Réussi seul</button></div></div>`;
+ const topicScore=topicDiagnosticScore(e.topic),supportNotice=topicScore!==null&&topicScore<.5?'<div class="adaptive-warning">Cette compétence reste fragile ('+Math.round(topicScore*100)+'%). MathEvo la place parmi tes priorités : reprends les bases, puis refais un exercice sans aide.</div>':"";
+ const previousProof=(state.proofReviews||[]).slice().reverse().find(x=>x.exerciseId===id);
+ const proofMarkup=previousProof?'<div class="proof-report-card"><div class="eyebrow">DERNIER BILAN MATHEVO PROOF</div><div class="proof-report-body">'+richText(previousProof.reply)+'</div><small>'+new Date(previousProof.createdAt).toLocaleString("fr-FR")+'</small></div>':"";
+ $("#exerciseDetail").innerHTML='<button class="exercise-back" id="exerciseBack" type="button">← Tous les exercices</button><div class="detail-top"><span class="tag">'+esc(e.category)+' · '+esc(e.difficulty)+'</span><span class="subtle">'+esc(topic(e.topic)?.title||"")+'</span></div>'+supportNotice+'<h2>'+esc(e.title)+'</h2><div class="question-box">'+exerciseRichText(e.question)+'</div><div class="answer-area"><label for="selfAnswer">Ta démarche (facultatif, pour garder une trace)</label><textarea id="selfAnswer" rows="4" placeholder="Pose les étapes de ton raisonnement…">'+esc(state.drafts?.[id]||"")+'</textarea><div class="exercise-actions"><button class="btn ghost" id="hintBtn">Afficher un indice</button><button class="btn ghost" id="solutionBtn">Voir la correction</button><button class="btn ghost" id="askTutor">Demander de l’aide au tuteur</button></div><div id="hintBox" class="hint-box" hidden></div><div id="solutionBox" class="solution-box" hidden></div></div><div class="proof-submit-panel"><div><b>MathEvo Proof</b><p>Envoie ta démarche écrite ou une photo de ta copie pour obtenir un bilan structuré de tes erreurs et des points à retravailler.</p></div><div class="exam-import-row"><label class="btn secondary exam-file-label" for="proofPhoto">Ajouter une photo</label><input id="proofPhoto" type="file" accept="image/png,image/jpeg,image/webp"><span id="proofPhotoStatus" class="subtle">Aucune photo</span></div><button class="btn primary" id="sendProofReview" type="button">Envoyer à l’IA</button><small>Analyse de copie réservée à Premium · aucun envoi avant ton clic</small></div>'+proofMarkup+'<details class="exercise-notebook-details"><summary>Ouvrir mes notes manuscrites</summary><div id="exerciseNotebook"></div></details><div class="self-check"><b>Évalue ton travail en toute honnêteté</b><p>La validation repose sur ton autonomie, pas sur le simple affichage de la correction.</p><div><button class="rating-btn" data-score="0">À reprendre</button><button class="rating-btn" data-score="1">Avec aide</button><button class="rating-btn" data-score="2">Réussi seul</button></div></div>';
  $("#exerciseBack").onclick=()=>{activeExercise=null;renderExercises();animateContent($("#exerciseList"))};
  $("#askTutor").onclick=()=>openTutorWithContext("Je bloque sur cet exercice : "+e.title+"\n\nÉnoncé : "+e.question+"\n\nAide-moi à démarrer par une question ou un indice, sans dévoiler la correction.",{type:"exercise",title:e.title,question:e.question,level:exerciseLevelOf(e),difficulty:e.difficulty,category:e.category});
- $("#selfAnswer").addEventListener("input",()=>{state.drafts=state.drafts||{};state.drafts[id]=$("#selfAnswer").value;state.updatedAt=new Date().toISOString();try{localStorage.setItem(KEY,JSON.stringify(state));window.Maths2Account?.scheduleSync?.()}catch(e){console.warn("Sauvegarde locale indisponible",e)}});
-  let h=0;$("#hintBtn").onclick=()=>{const hints=e.hints||[];if(h<hints.length){$("#hintBox").hidden=false;$("#hintBox").innerHTML=`<b>Indice ${h+1}/${hints.length}</b>${exerciseRichText(hints[h++])}`;typesetExercise($("#hintBox"))}else toast("Tous les indices ont été affichés.")};
- $("#solutionBtn").onclick=()=>{$("#solutionBox").hidden=false;const raw=Array.isArray(e.solutionSteps)&&e.solutionSteps.length?e.solutionSteps.filter(Boolean).join("\n\n"):(e.answer||"Correction à compléter.");const answer=String(raw).replace(/\*\*\d+\.\s*([^*]+)\*\*/g,"**$1**").replace(/(^|\n)\s*\d+\.\s+(?=[A-ZÀ-ÖØ-Þ])/g,"$1");const body=`<div class="solution-narrative">${exerciseRichText(answer)}</div>`;$("#solutionBox").innerHTML=`<div class="solution-heading"><span>✓</span><div><b>Correction rédigée</b><small>Un raisonnement continu, avec les justifications nécessaires</small></div></div><div class="solution-content">${body}</div><p class="check-note">${esc(e.check||"Vérifie que chaque implication est justifiée.")}</p>`;typesetExercise($("#solutionBox"))};
- $$(".rating-btn").forEach(b=>b.onclick=()=>recordAttempt(e,+b.dataset.score));
- // Attendre que le navigateur ait réellement inséré et peint l’énoncé avant MathJax.
- requestAnimationFrame(()=>{
-  const question=$("#exerciseDetail .question-box");
-  if(question)typesetExercise(question);
- });
+ $("#proofPhoto").onchange=async event=>{const file=event.target.files?.[0];if(!file)return;if(file.size>8*1024*1024){toast("Photo limitée à 8 Mo.");event.target.value="";return;}try{chatImage=await resizeImage(file);$("#proofPhotoStatus").textContent=file.name+" · prête";}catch(error){chatImage=null;toast("Impossible de lire cette photo.");}};
+ $("#sendProofReview").onclick=()=>startExerciseProofReview(id);
+ renderNotebook("exerciseNotebook","exercise:"+id);
+ $("#selfAnswer").addEventListener("input",()=>{state.drafts=state.drafts||{};state.drafts[id]=$("#selfAnswer").value;state.updatedAt=new Date().toISOString();try{localStorage.setItem(KEY,JSON.stringify(state));window.Maths2Account?.scheduleSync?.()}catch(error){console.warn("Sauvegarde locale indisponible",error);}});
+ let h=0;$("#hintBtn").onclick=()=>{const hints=e.hints||[];if(h<hints.length){$("#hintBox").hidden=false;$("#hintBox").innerHTML='<b>Indice '+(h+1)+'/'+hints.length+'</b>'+exerciseRichText(hints[h++]);typesetExercise($("#hintBox"));}else toast("Tous les indices ont été affichés.");};
+ $("#solutionBtn").onclick=()=>{$("#solutionBox").hidden=false;const raw=Array.isArray(e.solutionSteps)&&e.solutionSteps.length?e.solutionSteps.filter(Boolean).join("\n\n"):(e.answer||"Correction à compléter.");const answer=String(raw).replace(/\*\*\d+\.\s*([^*]+)\*\*/g,"**$1**").replace(/(^|\n)\s*\d+\.\s+(?=[A-ZÀ-ÖØ-Þ])/g,"$1");const body='<div class="solution-narrative">'+exerciseRichText(answer)+'</div>';$("#solutionBox").innerHTML='<div class="solution-heading"><span>✓</span><div><b>Correction rédigée</b><small>Un raisonnement continu, avec les justifications nécessaires</small></div></div><div class="solution-content">'+body+'</div><p class="check-note">'+esc(e.check||"Vérifie que chaque implication est justifiée.")+'</p>';typesetExercise($("#solutionBox"));};
+ $$(".rating-btn").forEach(button=>button.onclick=()=>recordAttempt(e,+button.dataset.score));
+ requestAnimationFrame(()=>{const question=$("#exerciseDetail .question-box");if(question)typesetExercise(question);});
 }
 function recordAttempt(e,score){
  const a=state.attempts[e.topic]||{independent:0,total:0,lastScore:0};a.total++;a.lastScore=score/2;a.history=Array.isArray(a.history)?a.history:[];a.history.push({score:score/2,at:Date.now(),exerciseId:e.id});if(a.history.length>20)a.history.shift();if(score===2)a.independent++;else a.independent=0;state.attempts[e.topic]=a;
  if(score===2&&!state.solved.includes(e.id))state.solved.push(e.id);
+ if(score===2&&state.proofPriorities?.[e.topic])state.proofPriorities[e.topic].active=false;
  scheduleReview(e.topic,score===2?3:score===1?2:1,false);save();toast(score===2?"Réussite enregistrée. Continue à consolider !":"Tentative enregistrée : la notion reviendra dans ton parcours.");
 }
 function scheduleReview(id,quality=1,notify=true){
@@ -528,6 +530,61 @@ async function sendChat(){
  finally{$("#sendChat").disabled=false;$("#chatComposer")?.classList.remove("is-sending")}
 }
 function resizeImage(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{const scale=Math.min(1,1500/Math.max(img.width,img.height)),c=document.createElement("canvas");c.width=img.width*scale;c.height=img.height*scale;c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);resolve(c.toDataURL("image/jpeg",.8))};img.onerror=reject;img.src=url})}
+function canUsePremiumAI(feature){
+ if(DEMO_TUTOR)return true;
+ if(window.Maths2Account?.isPremium!==true){$("#accountOpen")?.click();toast(feature+" est réservé à Premium.");return false;}
+ if(!window.Maths2Account?.accessToken){$("#accountOpen")?.click();toast("Connecte-toi à ton compte MathEvo pour utiliser l’IA.");return false;}
+ return true;
+}
+function persistStudyState(){
+ state.updatedAt=new Date().toISOString();
+ try{localStorage.setItem(KEY,JSON.stringify(state));window.Maths2Account?.scheduleSync?.();}
+ catch(error){console.warn("Sauvegarde locale impossible",error);toast("Stockage local saturé : exporte une sauvegarde et libère de l’espace.");}
+}
+function renderNotebook(hostId,key){
+ const host=$("#"+hostId);if(!host)return;
+ state.notes=state.notes||{};
+ const record=state.notes[key]||(state.notes[key]={text:"",pages:[null]});
+ if(!Array.isArray(record.pages)||!record.pages.length)record.pages=[null];
+ let page=0;
+ host.innerHTML='<div class="notebook-toolbar"><button type="button" class="btn ghost" data-note-prev>←</button><span data-note-page>Page 1 / 1</span><button type="button" class="btn ghost" data-note-next>→</button><button type="button" class="btn ghost" data-note-add>+ Page</button><button type="button" class="btn ghost" data-note-clear>Effacer la page</button></div><textarea class="notebook-text" rows="3" placeholder="Notes textuelles, idées, calculs…"></textarea><p class="notebook-help">Écris au stylet ou au doigt sur la feuille blanche. Jusqu’à 5 pages par carnet ; les notes restent sur cet appareil.</p><canvas class="notebook-canvas" width="900" height="1200" aria-label="Page de notes manuscrites"></canvas>';
+ const text=host.querySelector(".notebook-text"),canvas=host.querySelector("canvas"),ctx=canvas.getContext("2d"),status=host.querySelector("[data-note-page]");
+ text.value=record.text||"";
+ text.addEventListener("input",()=>{record.text=text.value;persistStudyState();});
+ const blankPage=()=>{ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.strokeStyle="#e7edf5";ctx.lineWidth=1;for(let y=72;y<canvas.height;y+=48){ctx.beginPath();ctx.moveTo(30,y);ctx.lineTo(canvas.width-30,y);ctx.stroke();}};
+ const savePage=()=>{record.pages[page]=canvas.toDataURL("image/jpeg",.62);persistStudyState();};
+ const restore=()=>{blankPage();const data=record.pages[page];if(typeof data==="string"&&data.startsWith("data:image/")){const img=new Image();img.onload=()=>ctx.drawImage(img,0,0,canvas.width,canvas.height);img.src=data;}status.textContent="Page "+(page+1)+" / "+record.pages.length;host.querySelector("[data-note-prev]").disabled=page===0;host.querySelector("[data-note-next]").disabled=page>=record.pages.length-1;host.querySelector("[data-note-add]").disabled=record.pages.length>=5;};
+ let drawing=false,last=null;
+ const point=event=>{const rect=canvas.getBoundingClientRect();return {x:(event.clientX-rect.left)*canvas.width/rect.width,y:(event.clientY-rect.top)*canvas.height/rect.height};};
+ canvas.addEventListener("pointerdown",event=>{if(event.button!==0&&event.pointerType==="mouse")return;drawing=true;last=point(event);canvas.setPointerCapture(event.pointerId);ctx.beginPath();ctx.arc(last.x,last.y,2.1,0,Math.PI*2);ctx.fillStyle="#152033";ctx.fill();});
+ canvas.addEventListener("pointermove",event=>{if(!drawing)return;const p=point(event);ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(p.x,p.y);ctx.strokeStyle="#152033";ctx.lineWidth=3.2;ctx.lineCap="round";ctx.lineJoin="round";ctx.stroke();last=p;});
+ const finish=()=>{if(!drawing)return;drawing=false;last=null;savePage();};
+ ["pointerup","pointercancel","lostpointercapture"].forEach(name=>canvas.addEventListener(name,finish));
+ host.querySelector("[data-note-prev]").onclick=()=>{if(page>0){savePage();page--;restore();}};
+ host.querySelector("[data-note-next]").onclick=()=>{if(page<record.pages.length-1){savePage();page++;restore();}};
+ host.querySelector("[data-note-add]").onclick=()=>{if(record.pages.length>=5)return;savePage();record.pages.push(null);page=record.pages.length-1;restore();persistStudyState();};
+ host.querySelector("[data-note-clear]").onclick=()=>{if(confirm("Effacer le contenu de cette page ?")){record.pages[page]=null;blankPage();persistStudyState();}};
+ restore();
+}
+function renderProofPriorities(){
+ const host=$("#proofPriorities");if(!host)return;
+ const items=Object.entries(state.proofPriorities||{}).filter(([,p])=>p?.active!==false).sort((a,b)=>(b[1].createdAt||0)-(a[1].createdAt||0));
+ host.hidden=!items.length;
+ if(!items.length){host.innerHTML="";return;}
+ host.innerHTML='<div class="panel-head"><div><div class="eyebrow">MATHEVO PROOF</div><h3>Les points à retravailler en priorité</h3></div><span class="tag">SUIVI PERSONNEL</span></div>'+items.map(([id,p])=>{const t=topic(id);return t?'<div class="proof-priority-row"><div><b>'+esc(t.title)+'</b><small>'+esc(t.category)+' · Bilan du '+new Date(p.createdAt).toLocaleDateString("fr-FR")+'</small><p>'+esc(String(p.summary||"").replace(/[#*]/g," ").slice(0,190))+'</p></div><button type="button" class="btn ghost" data-proof-topic="'+esc(id)+'">Reprendre →</button></div>':""}).join("");
+ $("#proofPriorities [data-proof-topic]").forEach(button=>button.onclick=()=>{const ex=EXERCISES.find(item=>item.topic===button.dataset.proofTopic);if(ex){go("exercises");openExercise(ex.id);}else go("courses");});
+}
+function startExerciseProofReview(id){
+ const e=EXERCISES.find(item=>item.id===id);if(!e)return;
+ if(!canUsePremiumAI("MathEvo Proof"))return;
+ const answer=$("#selfAnswer")?.value.trim()||state.drafts?.[id]||"";
+ if(!answer&&!chatImage){toast("Écris ta démarche ou ajoute une photo avant l’envoi.");return;}
+ activeTutorContext={type:"proof_review_exercise",exerciseId:id,topic:e.topic,title:e.title,question:e.question,level:exerciseLevelOf(e),difficulty:e.difficulty,category:e.category,answer};
+ activeMode="proof_review";$(".mode").forEach(button=>button.classList.toggle("active",button.dataset.mode==="proof_review"));
+ $("#chatInput").value="Analyse ma copie pour l’exercice « "+e.title+" ».\n\nÉNONCÉ :\n"+e.question+"\n\nMA DÉMARCHE :\n"+(answer||"Voir la photo jointe.")+"\n\nFais un bilan structuré : ce qui est juste, première erreur ou étape non justifiée, explication précise, correction rigoureuse, erreurs à ne plus commettre et trois priorités de travail. Ne valide aucune étape sans vérifier les hypothèses.";
+ go("tutor");sendChat();
+}
+
 const LABS={
  sequence:{label:"Nombre de termes",min:3,max:40,step:1,value:12,caption:"Les termes de uₙ=1+1/n se rapprochent de 1 sans jamais l'atteindre.",formula:"\\\\(u_n=1+\\\\frac1n\\\\),\\quad \\lim_{n\\to+\\infty}u_n=1"},
  limit:{label:"Distance δ à a = 1",min:0.05,max:1.2,step:0.05,value:1.2,caption:"Les deux points x=1−δ et x=1+δ se rapprochent de a=1. Observe leurs images sur la parabole f(x)=x² et la distance verticale à L=1.",formula:"\\\\(f(x)=x^2,\\quad \\lim_{x\\to1}f(x)=1\\\\)"},
