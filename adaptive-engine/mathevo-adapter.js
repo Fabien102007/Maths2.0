@@ -85,6 +85,20 @@
       .map(([id, r]) => [id, { dueAt: new Date(r.due).toISOString() }]))
   });
 
+  /* Quand un exercice change de notion, ses tentatives déjà enregistrées le suivent.
+     Les rappels et les résultats d'examens ou de colles ne portent pas l'identifiant d'un exercice. */
+  function relabel(adaptive, exercises) {
+    const topicOf = new Map(exercises.map(e => [e.id, e.topic]));
+    const affected = new Set();
+    const events = adaptive.events.map(event => {
+      const topic = ["exercise", "diagnostic", "legacy", "proof"].includes(event.source) && topicOf.get(event.itemId);
+      if (!topic || topic === event.competencyId) return event;
+      affected.add(event.competencyId).add(topic);
+      return { ...event, competencyId: topic };
+    });
+    return { adaptive: affected.size ? { ...adaptive, events } : adaptive, affected: [...affected] };
+  }
+
   // Reprend l'historique réel déjà enregistré, une seule fois, sans modifier les anciennes données.
   function migrate(state, topics, exercises, diagnosticItems, now) {
     const adaptive = sanitizeAdaptive(state.adaptive, topics);
@@ -97,7 +111,7 @@
       record.history.forEach(entry => {
         if (!entry || ![0, 0.5, 1].includes(entry.score) || !Number.isFinite(entry.at) || !entry.exerciseId) return;
         migrated.push(makeEvent({
-          topic, itemId: entry.exerciseId, score: entry.score, source: "legacy",
+          topic: exerciseById.get(entry.exerciseId)?.topic || topic, itemId: entry.exerciseId, score: entry.score, source: "legacy",
           difficulty: exerciseById.get(entry.exerciseId)?.difficulty, at: entry.at
         }));
       });
@@ -268,7 +282,7 @@
 
   const api = Object.freeze({
     LEARNER_LEVELS, MASTERY_LABELS, ERROR_LABELS,
-    emptyAdaptive, sanitizeAdaptive, scopeForLevel, makeEvent, migrate, addEvent, reviewFor,
+    emptyAdaptive, sanitizeAdaptive, scopeForLevel, makeEvent, relabel, migrate, addEvent, reviewFor,
     selectExercise, recommend, describeEvidence, nextStep, recurringErrors, weeklyResults, retention, overview,
     estimate: (adaptive, topicId) => engine.estimateMastery({ attempts: adaptive.events }, topicId)
   });

@@ -141,7 +141,16 @@ const dueTopics=()=>TOPICS.filter(t=>state.reviews[t.id]&&state.reviews[t.id].du
 const adaptiveOn=()=>!!state.adaptive&&state.adaptive.enabled!==false;
 const mastered=id=>adaptiveOn()?["proficient","secure"].includes(ADAPT.estimate(state.adaptive,id).level):state.attempts[id]?.independent>=2&&state.attempts[id]?.lastScore>=0.8;
 const premiumNow=()=>window.Maths2Account?.isPremium===true;
-function ensureAdaptive(){state.adaptive=ADAPT.migrate(state,TOPICS,EXERCISES,diagnosticExercises(),Date.now());state.assist=state.assist&&typeof state.assist==="object"?state.assist:{};}
+function ensureAdaptive(){
+ const moved=ADAPT.relabel(ADAPT.migrate(state,TOPICS,EXERCISES,diagnosticExercises(),Date.now()),EXERCISES);
+ state.adaptive=moved.adaptive;
+ // Les échéances des notions concernées sont recalculées à partir des tentatives déplacées.
+ moved.affected.forEach(id=>{const review=ADAPT.reviewFor(state.adaptive,id);if(review)state.reviews[id]=review;else delete state.reviews[id];});
+ const topicOfExercise=id=>EXERCISES.find(e=>e.id===id)?.topic;
+ (state.proofReviews||[]).forEach(r=>{r.topic=topicOfExercise(r.exerciseId)||r.topic;});
+ Object.entries(state.proofPriorities||{}).forEach(([key,p])=>{const target=topicOfExercise(p?.exerciseId);if(target&&target!==key){state.proofPriorities[target]=p;delete state.proofPriorities[key];}});
+ state.assist=state.assist&&typeof state.assist==="object"?state.assist:{};
+}
 // Une sauvegarde importée est une donnée non fiable : les champs injectés dans le HTML sont contrôlés.
 function sanitizeImportedState(){
  const image=state.activeExam?.subjectImage;
@@ -1029,10 +1038,17 @@ function submitColle(){
  go("tutor");sendChat();
 }
 
+/* Plus grand écart |f(x)−1| sur ]1−δ,1+δ[ pour x² ou la fonction à saut en 1. */
+const LAB_MATH={delta(delta,eps,jump){
+ const works=jump?(1+delta)**2<=eps+1e-12:2*delta+delta*delta<=eps+1e-12;
+ const best=jump?(eps>1?Math.sqrt(eps)-1:null):Math.sqrt(1+eps)-1;
+ const counterexample=works?null:1+(best===null?delta/2:(Math.max(best,0)+delta)/2);
+ return {works,best,counterexample};
+}};
 const LABS={
  sequence:{label:"Nombre de termes",min:3,max:40,step:1,value:12,caption:"Les termes de uₙ=1+1/n se rapprochent de 1 sans jamais l'atteindre.",formula:"\\\\(u_n=1+\\\\frac1n\\\\),\\quad \\lim_{n\\to+\\infty}u_n=1"},
- limit:{label:"Distance δ à a = 1",min:0.05,max:1.2,step:0.05,value:1.2,caption:"Les deux points x=1−δ et x=1+δ se rapprochent de a=1. Observe leurs images sur la parabole f(x)=x² et la distance verticale à L=1.",formula:"\\\\(f(x)=x^2,\\quad \\lim_{x\\to1}f(x)=1\\\\)"},
- continuity:{label:"Abscisse du point mobile x",min:-0.5,max:2.3,step:0.05,value:2.2,caption:"Le point A reste fixé en (1,1). Déplace P sur la parabole f(x)=x² : les segments en pointillés visualisent Δx et Δy.",formula:"\\\\(f(x)=x^2,\\quad \\lim_{x\\to1}f(x)=f(1)=1\\\\)"},
+ limit:{label:"Rayon δ autour de a = 1",min:0.02,max:1.2,step:0.01,value:0.8,caption:"Défi : ε est fixé. Réduis δ jusqu'à ce que tous les x vérifiant 0 < |x−1| < δ aient une image à moins de ε de L = 1.",formula:"\\\\(\\\\forall\\\\varepsilon>0,\\\\ \\\\exists\\\\delta>0,\\\\ 0<|x-1|<\\\\delta\\\\Rightarrow|x^2-1|<\\\\varepsilon\\\\)"},
+ continuity:{label:"Rayon δ autour de a = 1",min:0.02,max:1.2,step:0.01,value:0.8,caption:"Défi : ε est fixé. Cherche δ tel que tous les x vérifiant |x−1| < δ aient une image à moins de ε de f(1) = 1. Compare ensuite avec la fonction à saut.",formula:"\\\\(\\\\forall\\\\varepsilon>0,\\\\ \\\\exists\\\\delta>0,\\\\ |x-1|<\\\\delta\\\\Rightarrow|f(x)-f(1)|<\\\\varepsilon\\\\)"},
  derivative:{label:"Écart h du point mobile",min:-1.5,max:1.5,step:0.05,value:1.2,caption:"Le point fixe est a = 0,5. Fais tendre h vers 0 : le point mobile b = a + h rejoint le point fixe et la sécante tend vers la tangente.",formula:"\\\\(f(x)=x^2,\\quad m_{sec}=\\frac{f(a+h)-f(a)}{h}=2a+h,\\quad \\lim_{h\\to0}m_{sec}=f'(a)=2a\\)"},
  integral:{label:"Borne supérieure b",min:0.3,max:2.8,step:0.05,value:1.8,caption:"La zone colorée représente l'intégrale de x² entre 0 et b.",formula:"\\\\(\\int_0^b x^2\\,dx=\\frac{b^3}{3}\\\\)"},
  taylor:{label:"Ordre du développement",min:0,max:8,step:1,value:4,caption:"Compare exp(x) à son polynôme de Taylor. L'approximation s'améliore près de 0 quand l'ordre augmente.",formula:"\\\\(e^x=\\sum_{k=0}^{n}\\frac{x^k}{k!}+o(x^n)\\\\)"},
@@ -1055,8 +1071,8 @@ function renderLabGuide(){
   schmidt:{title:"Gram–Schmidt : décomposer puis orthogonaliser",text:"Le vecteur orange v₂ se décompose en deux morceaux : sa projection dorée sur la direction de v₁, et le résidu vert w₂. Ce résidu est perpendiculaire à v₁. L'algorithme conserve ensuite w₂, puis le normalise si l'on veut une base orthonormée.",question:"Quand l'angle entre v₁ et v₂ varie, comment évoluent la projection et le résidu orthogonal ?",steps:["1 · Le vecteur bleu v₁ fixe la première direction.","2 · La flèche dorée est projᵥ₁(v₂), la composante parallèle.","3 · La flèche verte w₂=v₂−projᵥ₁(v₂) est orthogonale à v₁ : ⟨v₁,w₂⟩=0."]},
   surface3d:{title:"Lire une fonction de deux variables",text:"La hauteur de chaque point représente f(x,y). La couleur et la perspective rendent visibles les zones de minimum, de maximum et les directions de variation. Fais tourner la surface pour ne pas confondre relief et projection.",question:"Comment la valeur de f(x,y) évolue-t-elle lorsque tu changes x ou y séparément ?",steps:["1 · x et y déterminent la position dans le plan de base.","2 · La hauteur z=f(x,y) donne la valeur de la fonction.","3 · Compare le paraboloïde, la selle et les surfaces ondulées."]},
   complex3d:{title:"De la rotation à l'hélice",text:"Dans le plan complexe, le point e^(iωt) tourne sur le cercle unité. En représentant aussi le temps t sur un troisième axe, la trajectoire devient une hélice. La norme reste égale à 1 : seule l'argument évolue.",question:"Pourquoi le rayon de la trajectoire reste-t-il constant alors que le point tourne ?",steps:["1 · La partie réelle vaut cos(ωt).","2 · La partie imaginaire vaut sin(ωt).","3 · cos²(ωt)+sin²(ωt)=1 : le point reste sur le cercle unité."]},
-  limit:{title:"Limite en un point : rapprocher x de a",text:"On étudie f(x)=x² au voisinage de a=1. Les deux points mobiles sont placés en 1−δ et 1+δ. Lorsque δ diminue, leurs abscisses se rapprochent de 1 et leurs images se rapprochent de L=1. Les traits pointillés matérialisent les écarts.",question:"Quand δ est divisé par 2, que deviennent les écarts |(1±δ)²−1| ?",steps:["Le point fixe A=(1,1) représente (a,L).","Les points P− et P+ représentent les images de 1−δ et 1+δ.","Pour f(x)=x², |f(1±δ)−1|=|±2δ+δ²| : ces écarts tendent vers 0 avec δ."]},
-  continuity:{title:"Continuité en a : contrôler Δx et Δy",text:"Le point A=(1,1) reste fixe tandis que P=(x,x²) se déplace. Les pointillés montrent séparément Δx=x−1 et Δy=x²−1. La continuité en 1 signifie précisément que Δy devient arbitrairement petit dès que Δx est suffisamment petit.",question:"Peux-tu choisir une zone horizontale autour de 1 qui force |f(x)−f(1)| à être inférieur à 0,5 ?",steps:["A est le point de référence : f(1)=1.","P est le point mobile : Δx=x−1 et Δy=x²−1.","Comme x²−1=(x−1)(x+1), si |x−1|<0,2 alors x∈(0,8;1,2), donc |x+1|<2,2 et |x²−1|<0,44<0,5."]},
+  limit:{title:"Limite : ε est donné, trouve δ",text:"La bande horizontale est la précision exigée autour de L = 1. La bande verticale contient les x à distance moins de δ de 1, sans compter x = 1 lui-même. δ convient lorsque toute la portion de courbe dans la bande verticale reste dans la bande horizontale.",question:"Quand ε est divisé par 2, comment doit évoluer le plus grand δ qui convient ?",steps:["Choisis la précision ε.","Réduis δ jusqu'à ce que la courbe verte ne déborde plus.","Preuve : si 0<|x−1|<δ, alors |x²−1| = |x−1|·|x+1| < δ(2+δ). Il suffit que δ(2+δ) ≤ ε."]},
+  continuity:{title:"Continuité : la même exigence, avec x = a inclus",text:"La continuité en 1 impose la cible f(1) et autorise x = 1. Pour la fonction à saut, les images à droite de 1 sont proches de 2 : pour un ε inférieur ou égal à 1, aucun δ ne convient.",question:"Quel ε permet de prouver que la fonction à saut n'est pas continue en 1 ?",steps:["Commence avec f(x)=x² et trouve un δ qui convient.","Passe à la fonction à saut avec ε = 0,5.","Nier la continuité, c'est trouver un ε pour lequel chaque δ laisse un contre-exemple."]},
   taylor:{title:"Comparer exp et son polynôme",text:"La courbe bleue représente exp(x), la courbe dorée son polynôme de Taylor à l'ordre choisi. L'approximation est particulièrement bonne près de 0.",question:"Que se passe-t-il lorsque l'ordre du développement augmente ?",steps:["Compare les deux courbes près de 0.","Augmente l'ordre avec le curseur.","Observe l'amélioration locale de l'approximation."]},
   injectivity:{title:"Détecter une fonction non injective",text:"Pour f(x)=x², deux antécédents opposés ont la même image.",question:"Pourquoi x et −x ont-ils la même image ?",steps:["Observe les deux points symétriques.","Compare leurs ordonnées.","Une même image pour deux antécédents distincts empêche l'injectivité."]},
   determinant:{title:"Le déterminant comme aire orientée",text:"Les deux vecteurs forment un parallélogramme. La valeur absolue du déterminant est son aire.",question:"Que devient l'aire lorsque les vecteurs deviennent presque colinéaires ?",steps:["Fais varier l'angle.","Observe l'ouverture du parallélogramme.","L'aire vaut ||u|| ||v|| |sin θ|."]},
@@ -1081,13 +1097,17 @@ function renderLabExtras(){
  }else if(labType==="determinant"){
   host.innerHTML='<div class="lab-extra-head"><b>Norme du second vecteur</b><span id="labExtraValue">2,0</span></div><input id="labExtraSlider" type="range" min="0.5" max="3" step="0.1" value="2"><p>Le déterminant dépend de la longueur des deux vecteurs et de leur angle.</p>';
   $("#labExtraSlider").oninput=()=>{$("#labExtraValue").textContent=Number($("#labExtraSlider").value).toLocaleString("fr-FR",{maximumFractionDigits:1});drawLab()};
+ }else if(labType==="limit"||labType==="continuity"){
+  host.innerHTML='<div class="lab-extra-head"><b>Précision imposée ε</b><span id="labExtraValue">0,50</span></div><input id="labExtraSlider" type="range" min="0.1" max="2" step="0.05" value="0.5" aria-label="Précision epsilon">'+(labType==="continuity"?'<label class="lab-function-choice">Fonction étudiée <select id="labContinuityFunction"><option value="square">f(x) = x² (continue en 1)</option><option value="jump">f à saut : x² si x ≤ 1, x² + 1 si x > 1</option></select></label>':'')+'<p id="labVerdict" class="lab-verdict" role="status"></p>';
+  $("#labExtraSlider").oninput=()=>drawLab();
+  if($("#labContinuityFunction"))$("#labContinuityFunction").onchange=()=>drawLab();
  }else if(labType==="fourier"){
   host.innerHTML='<div class="lab-extra-head"><b>Lecture du signal</b><span>Harmoniques impaires</span></div><p>Les oscillations près des discontinuités illustrent le phénomène de Gibbs.</p>';
  }else host.innerHTML="";
 }
 function labSetup(){
  const cfg=LABS[labType],slider=$("#labSlider");
- $("#surfaceFunctionWrap").hidden=labType!=="surface3d";$("#labAnimate").hidden=labType!=="complex3d";renderLabExtras();
+ $("#labCanvas").style.touchAction=labType==="surface3d"||labType==="complex3d"?"none":"";$("#surfaceFunctionWrap").hidden=labType!=="surface3d";$("#labAnimate").hidden=labType!=="complex3d";renderLabExtras();
  if(labType!=="complex3d")stopComplexAnimation();
  $("#labSliderLabel").textContent=cfg.label;slider.min=cfg.min;slider.max=cfg.max;slider.step=cfg.step;slider.value=cfg.value;
  if(labType==="surface3d"){labRotationY=Number(cfg.value)*Math.PI/180;updateSurfaceMeta()}
@@ -1179,7 +1199,7 @@ function showVisualCatalog(){
 const SURFACE_FUNCTIONS={
  paraboloid:{label:"Paraboloïde",formula:"\\\\(f(x,y)=0.34(x^2+y^2)\\\\)",caption:"Un minimum au point (0,0). La hauteur augmente dans toutes les directions à mesure que l'on s'éloigne de l'origine.",fn:(x,y)=>.34*(x*x+y*y)},
  saddle:{label:"Selle",formula:"\\\\(f(x,y)=0.34(x^2-y^2)\\\\)",caption:"Une selle : la fonction augmente dans la direction x et diminue dans la direction y. L'origine est un point selle, pas un extremum local.",fn:(x,y)=>.34*(x*x-y*y)},
- wave:{label:"Surface ondulée",formula:"\\\\(f(x,y)=1.2\\sin(x)\\cos(y)\\\\)",caption:"Une surface périodique avec alternance de bosses et de creux. Observe les lignes de niveau et les symétries.",fn:(x,y)=>1.2*Math.sin(x)*Math.cos(y)},
+ wave:{label:"Surface ondulée",formula:"\\\\(f(x,y)=1.2\\sin(x)\\cos(y)\\\\)",caption:"Une surface périodique avec alternance de bosses et de creux. Observe les symétries de la surface.",fn:(x,y)=>1.2*Math.sin(x)*Math.cos(y)},
  gaussian:{label:"Gaussienne",formula:"\\\\(f(x,y)=2e^{-0.7(x^2+y^2)}\\\\)",caption:"Une bosse centrée à l'origine qui décroît rapidement vers 0 lorsqu'on s'éloigne du centre.",fn:(x,y)=>2*Math.exp(-.7*(x*x+y*y))}
 };
 let labRotationY=-.66,labRotationX=.88,labDragging=null,complexRunning=false,complexPhase=0,complexLastFrame=0,complexAnimationFrame=0;
@@ -1188,16 +1208,16 @@ function project3D(x,y,z,W,H,scale=1){
  const cy=Math.cos(labRotationY),sy=Math.sin(labRotationY),cx=Math.cos(labRotationX),sx=Math.sin(labRotationX),xr=x*cy-z*sy,zr=x*sy+z*cy,yr=y*cx-zr*sx,depth=y*sx+zr*cx,k=Math.min(W/9,H/6.2)*scale;
  return {x:W*.5+xr*k,y:H*.53-yr*k,depth};
 }
-function drawAxes3D(ctx,W,H,scale=1){
- const O=project3D(0,0,0,W,H,scale),X=project3D(2.55,0,0,W,H,scale),Y=project3D(0,2.55,0,W,H,scale),Z=project3D(0,0,2.25,W,H,scale);
- ctx.lineWidth=1.5;ctx.strokeStyle="#536985";ctx.beginPath();ctx.moveTo(O.x,O.y);ctx.lineTo(X.x,X.y);ctx.moveTo(O.x,O.y);ctx.lineTo(Y.x,Y.y);ctx.moveTo(O.x,O.y);ctx.lineTo(Z.x,Z.y);ctx.stroke();ctx.font="12px system-ui";ctx.fillStyle="#aebfda";ctx.fillText("x",X.x+5,X.y);ctx.fillText("y",Y.x+5,Y.y);ctx.fillText("z",Z.x+5,Z.y);
+function drawAxes3D(ctx,W,H,scale=1,labels=["t","Re","Im"],depthSign=1){
+ const O=project3D(0,0,0,W,H,scale),X=project3D(2.55,0,0,W,H,scale),V=project3D(0,2.55,0,W,H,scale),P=project3D(0,0,2.55*depthSign,W,H,scale);
+ ctx.lineWidth=1.5;ctx.strokeStyle="#536985";ctx.beginPath();ctx.moveTo(O.x,O.y);ctx.lineTo(X.x,X.y);ctx.moveTo(O.x,O.y);ctx.lineTo(V.x,V.y);ctx.moveTo(O.x,O.y);ctx.lineTo(P.x,P.y);ctx.stroke();ctx.font="bold 12px system-ui";ctx.fillStyle="#dbe7fa";ctx.fillText(labels[0],X.x+5,X.y);ctx.fillText(labels[1],V.x+5,V.y);ctx.fillText(labels[2],P.x+5,P.y);
 }
 function drawSurface3D(ctx,W,H){
  const cfg=SURFACE_FUNCTIONS[$("#surfaceFunction").value]||SURFACE_FUNCTIONS.paraboloid,n=28,step=4/n,cells=[];
- for(let i=0;i<n;i++)for(let j=0;j<n;j++){const x0=-2+i*step,x1=x0+step,y0=-2+j*step,y1=y0+step,pts=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(([x,y])=>project3D(x,y,cfg.fn(x,y),W,H,.93));cells.push({pts,depth:pts.reduce((s,p)=>s+p.depth,0)/4,z:(cfg.fn(x0,y0)+cfg.fn(x1,y0)+cfg.fn(x1,y1)+cfg.fn(x0,y1))/4})}
+ for(let i=0;i<n;i++)for(let j=0;j<n;j++){const x0=-2+i*step,x1=x0+step,y0=-2+j*step,y1=y0+step,pts=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(([x,y])=>project3D(x,cfg.fn(x,y),-y,W,H,.8));cells.push({pts,depth:pts.reduce((s,p)=>s+p.depth,0)/4,z:(cfg.fn(x0,y0)+cfg.fn(x1,y0)+cfg.fn(x1,y1)+cfg.fn(x0,y1))/4})}
  cells.sort((a,b)=>a.depth-b.depth);const maxZ=Math.max(.2,...cells.map(c=>Math.abs(c.z)));
  for(const c of cells){const q=Math.max(-1,Math.min(1,c.z/maxZ)),h=215-((q+1)/2)*105;ctx.beginPath();ctx.moveTo(c.pts[0].x,c.pts[0].y);for(let k=1;k<4;k++)ctx.lineTo(c.pts[k].x,c.pts[k].y);ctx.closePath();ctx.fillStyle="hsla("+h+",78%,"+(42+Math.abs(q)*9)+"%,.88)";ctx.fill();ctx.strokeStyle="rgba(190,218,255,.22)";ctx.lineWidth=.65;ctx.stroke()}
- drawAxes3D(ctx,W,H,.93);ctx.fillStyle="#e8f0ff";ctx.font="600 13px system-ui";ctx.fillText(cfg.label+" · z = f(x,y)",22,28);ctx.fillStyle="#9aabc5";ctx.font="11px system-ui";ctx.fillText("Glisse sur la surface pour changer le point de vue",22,H-17);$("#labLegend").innerHTML='<span style="color:#57d9ee">■ Hauteur z = f(x,y)</span><span style="color:#9aabc5">↔ Axes x et y</span>';
+ drawAxes3D(ctx,W,H,.8,["x","z","y"],-1);ctx.fillStyle="#e8f0ff";ctx.font="600 13px system-ui";ctx.fillText(cfg.label+" · z = f(x,y)",22,28);ctx.fillStyle="#9aabc5";ctx.font="11px system-ui";ctx.fillText("Glisse sur la surface pour changer le point de vue",22,H-17);$("#labLegend").innerHTML='<span style="color:#57d9ee">■ Hauteur z = f(x,y)</span><span style="color:#9aabc5">↔ Axes x et y</span>';
 }
 function drawComplex3D(ctx,W,H){
  const omega=Number($("#labSlider").value)||1,segments=420,end=4*Math.PI,pts=[];
@@ -1279,39 +1299,36 @@ function drawLab(){
   }
   else if(labType==="taylor"){const n=Math.round(v);curve(Math.exp,xmin,xmax,"#80b8f4",3);curve(x=>{let s=0,p=1,f=1;for(let k=0;k<=n;k++){if(k){p*=x;f*=k}s+=p/f}return s},xmin,xmax,"#e0b86d",2.5)}
   else if(labType==="injectivity"){curve(x=>x*x,-2.5,2.5,"#80b8f4",3);point(v,v*v,"#80b8f4");point(-v,v*v,"#e0b86d")}
-  else if(labType==="limit"){
-    const delta=v,a=1,L=1,xm=a-delta,xp=a+delta,ym=xm*xm,yp=xp*xp,epsilon=Math.max(Math.abs(ym-L),Math.abs(yp-L));
-    ctx.fillStyle="rgba(84,203,178,.08)";ctx.fillRect(X(xm),m.t,X(xp)-X(xm),ph);
-    ctx.fillStyle="rgba(224,184,109,.10)";ctx.fillRect(m.l,Y(L+epsilon),pw,Math.max(1,Y(L-epsilon)-Y(L+epsilon)));
-    curve(x=>x*x,-1.25,3.05,"#80b8f4",3.5);
-    segment(-1.25,L,3.05,L,"#e0b86d",2,[7,5]);
-    segment(a,0,a,4.5,"#8b9bb1",1.2,[3,5]);
-    segment(xm,0,xm,ym,"#54cbb2",1.8,[4,4]);segment(xp,0,xp,yp,"#54cbb2",1.8,[4,4]);
-    segment(xm,ym,a,L,"#e0b86d",2,[4,4]);segment(xp,yp,a,L,"#e0b86d",2,[4,4]);
-    point(a,L,"#e0b86d",6);point(xm,ym,"#54cbb2",5);point(xp,yp,"#54cbb2",5);
-    ctx.fillStyle="#e8edf5";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("A = (1,1)",X(a)+9,Y(L)-12);
-    ctx.fillStyle="#54cbb2";ctx.fillText("P₋",X(xm)-22,Y(ym)-10);ctx.fillText("P₊",X(xp)+8,Y(yp)-10);
-    ctx.fillStyle="#e0b86d";ctx.fillText("L = 1",X(2.35),Y(L)-9);
-    ctx.fillStyle="#c8d5e8";ctx.font="12px system-ui";ctx.fillText("δ = "+delta.toFixed(2).replace(".",","),m.l+12,m.t+18);
-    ctx.fillText("ε ≈ "+epsilon.toFixed(2).replace(".",","),m.l+12,m.t+36);
-    $("#labLegend").innerHTML='<span style="color:#80b8f4">● Graphe f(x)=x²</span><span style="color:#54cbb2">● Images de 1−δ et 1+δ</span><span style="color:#e0b86d">┄ Valeur limite L=1</span>';
-    $("#labValue").textContent=delta.toFixed(2).replace(".",",");
-  }
-  else if(labType==="continuity"){
-    const a=1,L=1,x=v,y=x*x,dx=x-a,dy=y-L,epsilon=Math.max(.15,Math.abs(dy)+.25);
-    ctx.fillStyle="rgba(224,184,109,.10)";ctx.fillRect(m.l,Y(L+epsilon),pw,Math.max(1,Y(L-epsilon)-Y(L+epsilon)));
-    ctx.fillStyle="rgba(84,203,178,.08)";ctx.fillRect(Math.min(X(a),X(x)),m.t,Math.abs(X(x)-X(a)),ph);
-    curve(t=>t*t,-1.25,3.05,"#80b8f4",3.5);
-    segment(a,0,a,4.5,"#8b9bb1",1,[3,5]);segment(-1.25,L,3.05,L,"#e0b86d",1.6,[7,5]);
-    segment(x,y,x,L,"#e0b86d",2,[4,4]);segment(x,L,a,L,"#54cbb2",2,[4,4]);segment(a,L,x,y,"#e0b86d",1.5,[3,4]);
-    point(a,L,"#e0b86d",6);point(x,y,"#54cbb2",6);
-    ctx.fillStyle="#e0b86d";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("A=(1,1)",X(a)+9,Y(L)-12);
-    ctx.fillStyle="#54cbb2";ctx.fillText("P=(x,x²)",X(x)+8,Y(y)-10);
-    ctx.fillStyle="#c8d5e8";ctx.font="12px system-ui";ctx.fillText("Δx = "+dx.toFixed(2).replace(".",","),m.l+12,m.t+18);
-    ctx.fillText("Δy = "+dy.toFixed(2).replace(".",","),m.l+12,m.t+36);
-    ctx.fillText("ε choisi ≈ "+epsilon.toFixed(2).replace(".",","),m.l+12,m.t+54);
-    $("#labLegend").innerHTML='<span style="color:#80b8f4">● Graphe f(x)=x²</span><span style="color:#e0b86d">● A : point de référence</span><span style="color:#54cbb2">● P : point mobile</span><span style="color:#e0b86d">┄ Écart vertical Δy</span>';
-    $("#labValue").textContent=x.toFixed(2).replace(".",",");
+  else if(labType==="limit"||labType==="continuity"){
+    const delta=v,eps=Number($("#labExtraSlider")?.value||.5),jump=labType==="continuity"&&$("#labContinuityFunction")?.value==="jump",f=x=>jump&&x>1?x*x+1:x*x,check=LAB_MATH.delta(delta,eps,jump);
+    const fr=(n,d=2)=>n.toFixed(d).replace(".",",");
+    ctx.fillStyle="rgba(224,184,109,.14)";ctx.fillRect(m.l,Y(1+eps),pw,Y(1-eps)-Y(1+eps));
+    ctx.fillStyle="rgba(128,184,244,.14)";ctx.fillRect(X(1-delta),m.t,X(1+delta)-X(1-delta),ph);
+    segment(xmin,1+eps,xmax,1+eps,"#e0b86d",1.2,[6,4]);segment(xmin,1-eps,xmax,1-eps,"#e0b86d",1.2,[6,4]);
+    segment(1-delta,ymin,1-delta,ymax,"#80b8f4",1.2,[4,4]);segment(1+delta,ymin,1+delta,ymax,"#80b8f4",1.2,[4,4]);
+    if(jump){curve(x=>x*x,xmin,1,"#6f87a6",2.5);curve(x=>x*x+1,1.0001,xmax,"#6f87a6",2.5);}else curve(x=>x*x,xmin,xmax,"#6f87a6",2.5);
+    // La portion testée est verte là où l'exigence est respectée, rouge sinon.
+    for(let k=0;k<400;k++){
+     const x0=1-delta+2*delta*k/400,x1=1-delta+2*delta*(k+1)/400;
+     if(x0<1&&x1>1)continue;
+     const y0=f(x0+1e-9),y1=f(x1-1e-9);
+     if(y0>ymax||y1>ymax||x0<xmin||x1>xmax)continue;
+     segment(x0,y0,x1,y1,Math.abs((y0+y1)/2-1)<eps?"#54cbb2":"#f2808f",4.5);
+    }
+    const hollow=(x,y,color)=>{ctx.beginPath();ctx.arc(X(x),Y(y),5,0,Math.PI*2);ctx.fillStyle="#081321";ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke()};
+    if(labType==="limit")hollow(1,1,"#e0b86d");else point(1,1,"#e0b86d",6);
+    if(jump)hollow(1,2,"#6f87a6");
+    if(!check.works&&check.counterexample!==null&&f(check.counterexample)<=ymax)point(check.counterexample,f(check.counterexample),"#f2808f",6);
+    ctx.fillStyle="#e8edf5";ctx.font="bold 12px system-ui";ctx.textAlign="left";ctx.fillText("ε = "+fr(eps)+"   δ = "+fr(delta),m.l+10,m.t+16);
+    $("#labExtraValue").textContent=fr(eps);
+    const verdict=$("#labVerdict");
+    if(verdict){
+     verdict.dataset.ok=check.works?"1":"0";
+     verdict.textContent=check.works?"✓ Ce δ convient : toutes les images testées restent à moins de ε de 1."
+      :check.best===null?"✗ Pour ce ε, aucun δ ne convient : juste à droite de 1, les images sont proches de 2."
+      :"✗ Ce δ ne convient pas : par exemple x ≈ "+fr(check.counterexample,3)+" donne |f(x) − 1| ≈ "+fr(Math.abs(f(check.counterexample)-1),3)+" ≥ ε. Réduis δ.";
+    }
+    $("#labLegend").innerHTML='<span style="color:#e0b86d">▭ Bande ε autour de 1</span><span style="color:#80b8f4">▯ Voisinage δ de a = 1</span><span style="color:#54cbb2">━ Exigence respectée</span><span style="color:#f2808f">━ Exigence non respectée</span>';
   }
   else if(labType==="fourier"){
    const N=Math.max(1,Math.round(v)),sum=x=>{let s=0;for(let k=0;k<N;k++){const odd=2*k+1;s+=Math.sin(odd*x)/odd}return 4/Math.PI*s};

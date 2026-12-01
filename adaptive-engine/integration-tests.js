@@ -237,6 +237,23 @@ test("un verdict d'erreur sans erreur précise est refusé", () => {
   assert.equal(P.assess(P.parseReport(report({ ...good, verdict: "valide" }, "AUCUNE"))).score, 1);
 });
 
+test("les tentatives suivent un exercice reclassé, sans toucher aux rappels ni aux examens", () => {
+  const dot = EXERCISES.find(e => e.id === "m4-26");
+  assert.equal(dot.topic, "euclidean");
+  const old = { competencyId: "vector-spaces", itemId: "m4-26", correct: true, independent: true, errorTags: [], source: "exercise", timestamp: new Date(T0).toISOString() };
+  const input = { ...A.emptyAdaptive(), events: [old, { ...old, source: "exam", itemId: "exam-1" }, { ...old, source: "recall", itemId: "auto:m4-26" }] };
+  const out = A.relabel(input, EXERCISES);
+  assert.deepEqual(out.adaptive.events.map(e => e.competencyId), ["euclidean", "vector-spaces", "vector-spaces"]);
+  assert.deepEqual(out.affected.sort(), ["euclidean", "vector-spaces"]);
+  assert.equal(input.events[0].competencyId, "vector-spaces");
+  assert.deepEqual(A.relabel(out.adaptive, EXERCISES).affected, []);
+});
+
+test("une ancienne tentative est migrée vers la notion actuelle de son exercice", () => {
+  const out = A.migrate({ attempts: { "vector-spaces": { history: [{ score: 1, at: T0, exerciseId: "m4-26" }] } } }, TOPICS, EXERCISES, [], T0);
+  assert.equal(out.events[0].competencyId, "euclidean");
+});
+
 test("les graphes de prérequis du catalogue sont cohérents", () => {
   const ids = new Set(TOPICS.map(t => t.id));
   for (const t of TOPICS) for (const p of t.prerequisites || []) assert.ok(ids.has(p));

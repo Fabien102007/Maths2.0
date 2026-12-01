@@ -66,7 +66,8 @@ const courseEnrichments = {
       },
       {
         "title": "Formule de Taylor-Young",
-        "body": "Au voisinage de 0, si $f$ est suffisamment dérivable, son développement limité à l'ordre $n$ est $f(x)=\\sum_{k=0}^{n}\\frac{f^{(k)}(0)}{k!}x^k+o(x^n)$. Le symbole $o(x^n)$ signifie que le reste divisé par $x^n$ tend vers 0."
+        "body": "Au voisinage de 0, si $f$ est suffisamment dérivable, son développement limité à l'ordre $n$ est $f(x)=\\sum_{k=0}^{n}\\frac{f^{(k)}(0)}{k!}x^k+o(x^n)$. Le symbole $o(x^n)$ signifie que le reste divisé par $x^n$ tend vers 0.",
+        "theorem": 0
       },
       {
         "title": "Développements usuels et opérations",
@@ -80,8 +81,8 @@ const courseEnrichments = {
     "theorems": [
       {
         "title": "Formule de Taylor-Young en 0",
-        "statement": "Si $f$ est $n$ fois dérivable au voisinage de 0, alors $f(x)=\\sum_{k=0}^{n}\\frac{f^{(k)}(0)}{k!}x^k+o(x^n)$ lorsque $x\\to0$. ",
-        "proof": "La formule de Taylor avec reste de Peano exprime que l'écart entre $f$ et son polynôme de Taylor d'ordre $n$, divisé par $x^n$, tend vers 0. Les coefficients du polynôme sont imposés par les dérivées successives en 0 : le terme de degré $k$ est $f^{(k)}(0)x^k/k!$. Le reste est donc bien $o(x^n)$."
+        "statement": "Soient $n\\geq1$ et $f$ une fonction définie sur un intervalle ouvert contenant 0, $n-1$ fois dérivable sur cet intervalle et $n$ fois dérivable en 0. Alors $f(x)=\\sum_{k=0}^{n}\\frac{f^{(k)}(0)}{k!}x^k+o(x^n)$ lorsque $x\\to0$.",
+        "proof": "Posons $g(x)=f(x)-\\sum_{k=0}^{n}\\frac{f^{(k)}(0)}{k!}x^k$. En dérivant le polynôme, on vérifie que $g(0)=g'(0)=\\dots=g^{(n)}(0)=0$. Il suffit donc de montrer par récurrence sur $n$ qu'une fonction vérifiant ces conditions est un $o(x^n)$.\n\nPour $n=1$ : comme $g(0)=0$, le quotient $g(x)/x$ est le taux d'accroissement de $g$ en 0 ; il tend vers $g'(0)=0$.\n\nSupposons la propriété vraie au rang $n-1$, avec $n\\geq2$, et soit $g$ vérifiant les conditions au rang $n$. La fonction $g'$ les vérifie au rang $n-1$, donc $g'(t)=o(t^{n-1})$. Soit $\\varepsilon>0$. Il existe $\\delta>0$ tel que $|t|<\\delta$ entraîne $|g'(t)|\\leq\\varepsilon|t|^{n-1}$. Pour $0<|x|<\\delta$, le théorème des accroissements finis fournit $c$ strictement entre 0 et $x$ tel que $g(x)=g'(c)\\,x$. Comme $|c|<|x|$, on obtient $|g(x)|\\leq\\varepsilon|x|^{n}$. Donc $g(x)=o(x^n)$, ce qui achève la démonstration."
       }
     ],
     "methods": [
@@ -472,7 +473,8 @@ const courseEnrichments = {
       },
       {
         "title": "Primitives et théorème fondamental",
-        "body": "Une primitive de $f$ sur un intervalle est une fonction $F$ telle que $F'=f$. Si $F$ est une primitive de $f$ continue sur $[a,b]$, alors $\\int_a^b f(x)\\,dx=F(b)-F(a)$. Deux primitives sur un intervalle connexe diffèrent d'une constante."
+        "body": "Une primitive de $f$ sur un intervalle est une fonction $F$ telle que $F'=f$. Si $F$ est une primitive de $f$ continue sur $[a,b]$, alors $\\int_a^b f(x)\\,dx=F(b)-F(a)$. Deux primitives sur un intervalle connexe diffèrent d'une constante.",
+        "theorem": 0
       },
       {
         "title": "Techniques de calcul",
@@ -486,8 +488,8 @@ const courseEnrichments = {
     "theorems": [
       {
         "title": "Théorème fondamental de l'analyse",
-        "statement": "Si $f$ est continue sur $[a,b]$ et si $F$ est une primitive de $f$, alors $\\int_a^b f(x)\\,dx=F(b)-F(a)$.",
-        "proof": "La fonction $G(x)=\\int_a^x f(t)\\,dt$ est dérivable sur $]a,b[$ et vérifie $G'(x)=f(x)$ par le théorème fondamental. Comme $F'=f$, on a $(F-G)'=0$ ; la fonction $F-G$ est donc constante. En évaluant en $a$ et en $b$, on obtient $F(b)-F(a)=G(b)-G(a)=\\int_a^b f(t)dt$."
+        "statement": "Soit $f$ continue sur $[a,b]$, avec $a<b$. La fonction $G:x\\mapsto\\int_a^x f(t)\\,dt$ est dérivable sur $[a,b]$ et $G'=f$. Par conséquent, pour toute primitive $F$ de $f$, on a $\\int_a^b f(x)\\,dx=F(b)-F(a)$.",
+        "proof": "Soient $x\\in[a,b]$ et $h\\neq0$ tel que $x+h\\in[a,b]$. D'après la relation de Chasles et la linéarité de l'intégrale, $\\frac{G(x+h)-G(x)}{h}-f(x)=\\frac1h\\int_x^{x+h}\\bigl(f(t)-f(x)\\bigr)\\,dt$.\n\nSoit $\\varepsilon>0$. Par continuité de $f$ en $x$, il existe $\\delta>0$ tel que, pour tout $t\\in[a,b]$ vérifiant $|t-x|<\\delta$, on ait $|f(t)-f(x)|\\leq\\varepsilon$. Pour $0<|h|<\\delta$, tout $t$ situé entre $x$ et $x+h$ vérifie cette condition. La valeur absolue du membre de droite est donc au plus $\\frac1{|h|}\\times|h|\\times\\varepsilon=\\varepsilon$. Ainsi $G$ est dérivable en $x$ et $G'(x)=f(x)$ (dérivée à droite ou à gauche aux extrémités).\n\nSoit maintenant $F$ une primitive de $f$. Alors $(F-G)'=f-f=0$ sur l'intervalle $[a,b]$ : d'après le théorème des accroissements finis, $F-G$ est constante. Donc $F(b)-F(a)=G(b)-G(a)=\\int_a^b f(t)\\,dt$."
       }
     ],
     "methods": [

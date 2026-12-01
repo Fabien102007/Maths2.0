@@ -899,3 +899,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 /* Les longues formules défilent dans leur cadre au lieu d'élargir la page sur téléphone. */
 .exercise-layout,.exercise-detail,.solution-box{min-width:0}.solution-box{overflow-wrap:anywhere}.solution-box mjx-container{max-width:100%;overflow-x:auto;overflow-y:hidden}
 @media(max-width:800px){.exercise-layout{grid-template-columns:minmax(0,1fr)!important}}
+
+.lab-function-choice{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;font-size:12px}.lab-function-choice select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:8px;max-width:100%}.lab-verdict{border-radius:10px;padding:10px 12px;border:1px solid #6b3944;background:#2d1b24;color:#ffc1ca!important}.lab-verdict[data-ok="1"]{border-color:#2f6a57;background:#14302b;color:#a8f0d6!important}

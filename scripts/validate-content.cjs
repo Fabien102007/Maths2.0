@@ -100,6 +100,16 @@ for (const file of ["app.html", "app-notebook.html"]) {
   assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), file + " : scripts adaptatifs absents ou mal ordonnés.");
 }
 
+// Chaque renvoi d'une section vers un théorème existe ; les cas corrigés restent affichés au bon endroit.
+for (const t of topics) for (const section of t.lessonSections || []) {
+  if (section.theorem !== undefined) assert.ok(t.theorems?.[section.theorem], t.id + " : renvoi vers un théorème inexistant (" + section.title + ")");
+}
+const shown = (id, sectionStart) => { const t = topics.find(x => x.id === id); return t.theorems[t.lessonSections.find(s => s.title.startsWith(sectionStart)).theorem]?.title; };
+assert.equal(shown("continuity", "Le théorème des valeurs intermédiaires"), "Théorème des valeurs intermédiaires");
+assert.equal(shown("continuity", "Sur un segment"), "Théorème des bornes atteintes");
+assert.equal(shown("integrals", "Primitives"), "Théorème fondamental de l'analyse");
+assert.equal(shown("taylor", "Formule de Taylor-Young"), "Formule de Taylor-Young en 0");
+
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8"));
 assert.equal(manifest.start_url, "./app.html", "La PWA doit ouvrir directement l'espace de travail.");
 assert.ok(fs.existsSync(path.join(root, manifest.start_url.replace(/^\.\//, ""))), "URL de démarrage PWA absente.");
