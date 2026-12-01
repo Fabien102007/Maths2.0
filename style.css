@@ -934,3 +934,15 @@ ol.proof-steps{list-style:none;padding:0;margin:0}.proof-step-title{display:bloc
 .lab-below{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;margin-top:14px;align-items:start}
 .lab-formula{max-width:100%;overflow-x:auto;overflow-y:hidden;padding:3px 0;font-size:14px}.lab-formula mjx-container{margin:7px 0!important}.lab-calc{padding-left:19px;font-size:12px;line-height:1.75;color:#c3d0e8;overflow-wrap:anywhere}.lab-question{font-size:14px;line-height:1.7}.lab-guide details p{font-size:12px;line-height:1.7;color:#b8c4dc}.lab-video{margin-top:14px}.lab-video video{width:100%;border-radius:11px;margin-top:9px}
 @media(max-width:1100px){.lab-layout,.lab-below{grid-template-columns:minmax(0,1fr)}.lab-controls{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}}
+
+/* Phase 5 : accompagnement, fiche de compétence, objectifs et file de travail */
+.ad-factors{margin:4px 0 8px;padding-left:18px}.ad-factors li{margin:3px 0}
+.ad-queue{margin:0;padding:0;list-style:none}.ad-queue .ad-row small{display:block;color:var(--muted);margin-top:2px}
+.ad-goal{margin-bottom:10px}.ad-goal-head{display:flex;gap:8px;align-items:center}.ad-goal-head .ad-row{flex:1;min-width:0}
+.ad-card .ad-level{display:grid;gap:5px;margin-top:11px;min-width:0}.ad-card .ad-level select,.ad-card .ad-level input{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.ad-profile{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin:10px 0}.ad-profile div{min-width:0;border:1px solid var(--line);border-radius:9px;padding:8px 10px}
+.ad-profile dt{font-size:10px;color:var(--muted)}.ad-profile dd{margin:3px 0 0;font-size:12px;overflow-wrap:anywhere}
+.ad-support{display:grid;gap:3px;margin:12px 0;padding:11px 13px;border:1px solid var(--line);border-left:3px solid #48c9e5;border-radius:10px;font-size:12px}
+.ad-support-guided{border-left-color:#f3bd69}.ad-support-transfer{border-left-color:#57d6a2}.ad-support-method{margin-top:5px;overflow-x:auto}
+.ad-card .ad-level input{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;color-scheme:dark}
+.ad-factors,.ad-factors li,.ad-goal small{font-size:12px;line-height:1.5}.ad-goal small{display:block}

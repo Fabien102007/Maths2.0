@@ -223,7 +223,7 @@ test("une ancienne tentative est migrée vers la notion actuelle de son exercice
 test("les graphes de prérequis du catalogue sont cohérents", () => {
   const ids = new Set(TOPICS.map(t => t.id));
   for (const t of TOPICS) for (const p of t.prerequisites || []) assert.ok(ids.has(p));
-  assert.equal(engine.version, "0.2.0");
+  assert.equal(engine.version, "0.3.0");
 });
 
 console.log("MathEvo intégration adaptative : " + count + " tests réussis.");

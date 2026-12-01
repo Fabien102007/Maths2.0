@@ -236,6 +236,51 @@
       await wait(500); await nav("review"); await nav("home"); q("#adLevel").value = "L1"; q("#adLevel").dispatchEvent(new w.Event("change")); await wait(300);
       check(state().drafts["m4-1"] === "écrit-ailleurs", "modification de l'autre onglet perdue");
     });
+    await test("phase 5 : la recommandation affiche ses raisons et son accompagnement", async () => {
+      await boot(); await nav("home");
+      check(qq("#dailyWhy .ad-factors li").length >= 1, "aucune raison affichée"); check(qq("#dailyMeta span").length === 4, "type et accompagnement absents");
+      for (const name of ["next", "reviews", "goals"]) check(q('[data-ad-card="' + name + '"]'), "carte absente : " + name);
+    });
+    await test("phase 5 : ajouter puis retirer un objectif, avec échéance", async () => {
+      const add = q("#adGoalAdd"); add.value = "eigenvalues"; add.dispatchEvent(new w.Event("change")); await wait(400);
+      check(state().adaptive.goals.topics[0] === "eigenvalues" && q(".ad-goal").textContent.includes("prérequis"), "objectif non enregistré");
+      const date = q("#adGoalDate"); date.value = "2030-01-01"; date.dispatchEvent(new w.Event("change")); await wait(400);
+      await boot(); check(state().adaptive.goals.date === "2030-01-01" && q("#adGoalDate").value === "2030-01-01", "échéance perdue au rechargement");
+      q("[data-ad-goal-remove]").click(); await wait(400); check(!state().adaptive.goals.topics.length, "objectif non retiré");
+    });
+    await test("phase 5 : la file de travail ouvre l'exercice annoncé", async () => {
+      const button = q('[data-ad-card="next"] [data-ad-exercise]'); check(button, "file vide"); button.click(); await wait(500);
+      check(view() === "exercises" && q("#selfAnswer") && q(".ad-support"), "exercice ou accompagnement absent");
+    });
+    await test("phase 5 : le temps affiché est mesuré et enregistré avec la tentative", async () => {
+      await wait(11000); q('.rating-btn[data-score="0"]').click(); await wait(300);
+      const event = state().adaptive.events.at(-1); check(event.durationSec >= 10 && event.durationSec <= 30, "durée : " + event.durationSec);
+    });
+    await test("phase 5 : fiche de compétence avec erreurs, temps, stabilité et prochaine révision", async () => {
+      const box = q("#errorTypePanel"); box.querySelector('input[value="hypothese"]').click(); box.querySelector("button").click(); await wait(300);
+      check(state().adaptive.events.at(-1).errorTags.includes("hypothese"), "cause non enregistrée");
+      await nav("progress"); const worked = w.TOPICS.find(t => t.id === state().adaptive.events.at(-1).competencyId).title; const card = qq("#masteryList .ad-mastery").find(x => x.querySelector("summary b").textContent === worked)?.querySelector(".ad-profile"); check(card, "fiche absente : " + worked);
+      for (const text of ["Hypothèse oubliée", "Temps médian", "Stabilité", "Prochaine révision", "Confiance"]) check(card.textContent.includes(text), "manque : " + text);
+    });
+    await test("phase 5 : en autonomie, le premier indice demande une confirmation", async () => {
+      await boot(); const s = state(), now = Date.now(), pick = w.EXERCISES.filter(e => e.topic === "limits" && e.difficulty !== "Avancé").slice(0, 2);
+      s.adaptive.events = pick.map((e, i) => ({ competencyId: "limits", itemId: e.id, correct: true, independent: true, hintLevel: 0, errorTags: [], source: "exercise", difficulty: e.difficulty, timestamp: new Date(now - 1000 + i).toISOString() }));
+      localStorage.setItem("maths4_studio_v1", JSON.stringify(s)); await boot(); await openExercise();
+      const other = w.EXERCISES.find(e => e.topic === "limits" && e.difficulty === "Facile" && !pick.includes(e));
+      q("#exerciseBack").click(); await wait(200); await nav("courses"); await nav("progress"); await nav("home");
+      q('[data-ad-course="limits"]')?.click(); await wait(400); q("#courseDetail [data-ex], #courseDetail #topicPractice")?.click();
+      if (!q(".ad-support-autonomy")) { await nav("exercises"); q('#exerciseList [data-ex="' + (other || pick[0]).id + '"]')?.click(); await wait(400); }
+      check(q(".ad-support-autonomy, .ad-support-transfer"), "mode autonomie non affiché : " + q(".ad-support")?.textContent);
+      q("#hintBtn").click(); await wait(100); check(q("#hintBox").hidden, "indice affiché sans confirmation");
+      q("#hintBtn").click(); await wait(200); check(!q("#hintBox").hidden, "indice inaccessible");
+      s.adaptive.events = []; await boot();
+    });
+    await test("phase 5 : tableau de bord et fiches sans débordement à 375 px", async () => {
+      await boot("", 375); await nav("home"); qq("#adaptiveCockpit details").forEach(x => x.open = true); await wait(200);
+      check(d.documentElement.scrollWidth - d.documentElement.clientWidth <= 1, "accueil déborde");
+      await nav("progress"); qq("#masteryList details").forEach(x => x.open = true); await wait(200);
+      check(d.documentElement.scrollWidth - d.documentElement.clientWidth <= 1, "progression déborde"); await boot();
+    });
     await test("profil désactivé : aucune tentative analysée", async () => {
       q("#adEnabled").click(); await wait(300);
       const events = state().adaptive.events.length, attempts = JSON.stringify(state().attempts);

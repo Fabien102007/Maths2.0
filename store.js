@@ -50,7 +50,7 @@
     return {
       solved: s.solved || [], attempts: s.attempts || {}, reviews: s.reviews || {}, cardReviews: s.cardReviews || {},
       drafts: usedDrafts(s.drafts), notes: usedNotes(s.notes), proofReviews: s.proofReviews || [],
-      events: s.adaptive?.events || [], diagnostic: s.diagnostic || null, activeExam: s.activeExam || null,
+      events: s.adaptive?.events || [], goals: s.adaptive?.goals?.topics || [], goalDate: s.adaptive?.goals?.date || "", diagnostic: s.diagnostic || null, activeExam: s.activeExam || null,
       activeColle: s.activeColle || null, examDraft: s.examDraft || "", colleDraft: s.colleDraft || ""
     };
   }

@@ -4,7 +4,10 @@
   "use strict";
 
   const engine = root.MathEvoAdaptiveEngine || (typeof require === "function" ? require("./engine.js") : null);
+  const PARAMS = root.MathEvoAdaptiveParams || (typeof require === "function" ? require("./params.js") : null);
+  const GRAPH = root.MathEvoGraph || (typeof require === "function" ? require("./graph.js") : null);
   const DAY = 86400000;
+  const MAX_GOALS = 5;
   const MAX_EVENTS = 3000;
   const LEARNER_LEVELS = ["Terminale", "L1", "L2", "Sup", "Spé"];
   const DIFFICULTIES = ["Facile", "Intermédiaire", "Avancé"];
@@ -17,12 +20,31 @@
   };
   const ERROR_LABELS = {
     calcul: "Erreur de calcul",
-    raisonnement: "Erreur de raisonnement",
+    raisonnement: "Erreur de logique",
     cours: "Cours mal compris",
-    rigueur: "Manque de rigueur"
+    definition: "Définition mal maîtrisée",
+    hypothese: "Hypothèse oubliée",
+    rigueur: "Manque de rigueur",
+    redaction: "Difficulté de rédaction"
   };
+  const CONFIDENCE_LABELS = { none: "aucune donnée", low: "faible", moderate: "moyenne", higher: "plus solide" };
+  const SUPPORT = {
+    guided: { label: "Accompagnement guidé", text: "Relis d'abord la méthode, cherche, puis prends les indices un par un si tu bloques.", confirmHint: false },
+    onDemand: { label: "Indices à la demande", text: "Cherche seul quelques minutes avant de demander un indice.", confirmHint: false },
+    autonomy: { label: "En autonomie", text: "Vise une résolution sans indice. MathEvo te demandera de confirmer avant d'en afficher un.", confirmHint: true },
+    transfer: { label: "Conditions d'examen", text: "Sans indice ni cours : rédige comme sur une copie.", confirmHint: true }
+  };
+  const QUESTION_TYPES = {
+    "diagnostic": "Diagnostic court",
+    "prerequisite-repair": "Remise à niveau d'un prérequis",
+    "spaced-review": "Révision de mémoire",
+    "retention-check": "Vérification dans la durée",
+    "practice": "Entraînement"
+  };
+  const PROOF_PATTERN = /(d[ée]montr|montre[rz]?\b|prouv|justifi)/i;
+  const isProofExercise = exercise => PROOF_PATTERN.test(exercise.question || "");
 
-  const topicCompetencies = topics => topics.map(t => ({ id: t.id, title: t.title, prerequisites: t.prerequisites || [] }));
+  const topicCompetencies = topics => GRAPH.enrich(topics);
 
   function scopeForLevel(topics, level) {
     const wanted = {
@@ -35,7 +57,14 @@
     return topics.filter(t => !wanted || wanted.includes(t.level)).map(t => t.id);
   }
 
-  const emptyAdaptive = () => ({ version: 1, enabled: true, level: "", events: [], migratedAt: 0 });
+  const emptyAdaptive = () => ({ version: 1, enabled: true, level: "", goals: { topics: [], date: "" }, events: [], migratedAt: 0 });
+
+  function sanitizeGoals(value, topics) {
+    const known = new Set(topics.map(t => t.id));
+    const list = value && Array.isArray(value.topics) ? value.topics : [];
+    const date = value && typeof value.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.date) && !Number.isNaN(Date.parse(value.date)) ? value.date : "";
+    return { topics: [...new Set(list.filter(id => known.has(id)))].slice(0, MAX_GOALS), date };
+  }
 
   // N'accepte que des évènements bien formés : l'état peut venir d'une sauvegarde importée.
   function sanitizeAdaptive(value, topics) {
@@ -43,6 +72,7 @@
     if (!value || typeof value !== "object") return clean;
     clean.enabled = value.enabled !== false;
     clean.level = LEARNER_LEVELS.includes(value.level) ? value.level : "";
+    clean.goals = sanitizeGoals(value.goals, topics);
     clean.migratedAt = Number.isFinite(value.migratedAt) ? value.migratedAt : 0;
     const competencies = topicCompetencies(topics);
     (Array.isArray(value.events) ? value.events : []).forEach(event => {
@@ -74,6 +104,7 @@
       source: input.source,
       difficulty: input.difficulty,
       verifiedBy: input.verifiedBy,
+      durationSec: input.durationSec,
       timestamp: new Date(input.at || Date.now()).toISOString()
     };
   }
@@ -145,46 +176,84 @@
 
   function reviewFor(adaptive, topic) {
     const review = engine.computeReview({ attempts: adaptive.events }, topic);
-    return review && { due: Date.parse(review.dueAt), interval: review.interval, repetitions: review.repetitions, lastQuality: review.lastQuality };
+    return review && { due: Date.parse(review.dueAt), interval: review.interval, repetitions: review.repetitions, lastQuality: review.lastQuality, stability: review.stability, lapses: review.lapses };
   }
 
   const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 
-  /* Exercice suivant : difficulté adaptée aux dernières performances, exercices jamais tentés d'abord,
-     jamais un exercice déjà fait aujourd'hui. Les exercices « Avancé » restent réservés à Premium. */
+  /* Difficulté visée. Une erreur isolée ne simplifie pas : on garde le niveau et on accompagne davantage.
+     Il faut deux échecs de suite pour baisser, deux réussites autonomes pour monter. */
+  function targetDifficulty(level, history, params) {
+    const rules = (params ? PARAMS.create(params) : PARAMS.defaults).difficulty;
+    const ranked = history.filter(e => DIFFICULTIES.includes(e.difficulty));
+    const rankOf = e => DIFFICULTIES.indexOf(e.difficulty);
+    let target = { unassessed: 0, emerging: 0, developing: 1, proficient: 1, secure: 2 }[level] ?? 0;
+    let adjustment = "";
+    const last = ranked[ranked.length - 1];
+    const failures = ranked.slice(-rules.failuresToLower), wins = ranked.slice(-rules.successesToRaise);
+    if (failures.length === rules.failuresToLower && failures.every(e => !e.correct)) {
+      const next = Math.max(0, Math.max(...failures.map(rankOf)) - 1);
+      adjustment = next < Math.max(...failures.map(rankOf)) ? "down" : "";
+      target = next;
+    } else if (wins.length === rules.successesToRaise && wins.every(e => e.correct && e.independent)) {
+      const next = Math.min(2, Math.min(...wins.map(rankOf)) + 1);
+      if (next > target) { target = next; adjustment = "up"; }
+    } else if (last && !last.correct && rankOf(last) > target) {
+      target = rankOf(last);
+      adjustment = "hold";
+    }
+    return { target, adjustment };
+  }
+
+  // Niveau d'aide, nombre d'indices conseillé et exigence sur les démonstrations.
+  function supportFor(level, history) {
+    const last = history[history.length - 1];
+    const key = level === "unassessed" ? "onDemand"
+      : level === "emerging" || (last && !last.correct) ? "guided"
+        : level === "developing" ? "onDemand"
+          : level === "proficient" ? "autonomy" : "transfer";
+    return { key, ...SUPPORT[key] };
+  }
+
+  /* Exercice suivant : difficulté adaptée, exercices jamais tentés d'abord, jamais un exercice déjà fait
+     aujourd'hui. Les « Avancé » restent réservés à Premium et, dans les recommandations, aux notions dont
+     les prérequis sont acquis. À difficulté égale, les démonstrations viennent quand la notion se consolide. */
   function selectExercise(topicId, level, adaptive, exercises, options) {
     const now = options?.now || Date.now();
-    const pool = exercises.filter(e => e.topic === topicId && (options?.premium || e.difficulty !== "Avancé"));
-    const history = adaptive.events.filter(e => e.competencyId === topicId && e.source !== "recall");
-    let target = { unassessed: 0, emerging: 0, developing: 1, proficient: 1, secure: 2 }[level] ?? 0;
-    const lastTwo = history.slice(-2);
-    let adjustment = "";
-    if (lastTwo.length === 2) {
-      const ranks = lastTwo.map(e => DIFFICULTIES.indexOf(e.difficulty));
-      if (ranks.every(r => r >= 0)) {
-        if (lastTwo.every(e => e.correct && e.independent)) {
-          const next = Math.min(2, Math.min(...ranks) + 1);
-          if (next > target) { target = next; adjustment = "up"; }
-        } else if (lastTwo.every(e => !e.correct)) {
-          const next = Math.max(0, Math.max(...ranks) - 1);
-          if (next < target) { target = next; adjustment = "down"; }
-        }
-      }
+    const advancedAllowed = !!options?.premium && options?.advancedReady !== false;
+    const pool = exercises.filter(e => e.topic === topicId && (advancedAllowed || e.difficulty !== "Avancé"));
+    const history = adaptive.events.filter(e => e.competencyId === topicId && e.source !== "recall")
+      .slice().sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+    const plan = targetDifficulty(level, history, options?.params);
+    let target = plan.target, adjustment = plan.adjustment;
+    if (!advancedAllowed && target > 1) {
+      target = 1;
+      if (options?.premium && options?.advancedReady === false) adjustment = "prerequisites";
     }
-    if (!options?.premium) target = Math.min(target, 1);
+    const wantsProof = level === "proficient" || level === "secure" ? true : level === "emerging" ? false : null;
+    const proofGap = e => wantsProof === null || isProofExercise(e) === wantsProof ? 0 : 1;
     const lastSeen = id => history.reduce((latest, e) => e.itemId === id ? Math.max(latest, Date.parse(e.timestamp)) : latest, 0);
     const candidates = pool
       .map(exercise => ({ exercise, seen: lastSeen(exercise.id), gap: Math.abs(DIFFICULTIES.indexOf(exercise.difficulty) - target) }))
-      .filter(c => !c.seen || !sameDay(c.seen, now))
-      .sort((a, b) => (a.seen ? 1 : 0) - (b.seen ? 1 : 0) || a.gap - b.gap || a.seen - b.seen);
-    return candidates.length ? { exercise: candidates[0].exercise, adjustment, repeated: !!candidates[0].seen } : null;
+      // « Avancé » seulement quand les réussites le justifient : sinon, mieux vaut revoir un exercice.
+      .filter(c => (!c.seen || !sameDay(c.seen, now)) && (c.exercise.difficulty !== "Avancé" || target === 2))
+      // Après une baisse décidée, la difficulté passe avant la nouveauté.
+      .sort((a, b) => (adjustment === "down" ? a.gap - b.gap : 0) || (a.seen ? 1 : 0) - (b.seen ? 1 : 0) || a.gap - b.gap || proofGap(a.exercise) - proofGap(b.exercise) || a.seen - b.seen);
+    // Un ajustement n'est annoncé que si l'exercice proposé le respecte vraiment.
+    const rank = candidates.length ? DIFFICULTIES.indexOf(candidates[0].exercise.difficulty) : -1;
+    if ((adjustment === "down" || adjustment === "hold") && (adjustment === "down" ? rank > target : rank !== target)) adjustment = "";
+    if (adjustment === "up" && rank < target) adjustment = "";
+    return candidates.length
+      ? { exercise: candidates[0].exercise, adjustment, repeated: !!candidates[0].seen, support: supportFor(level, history), isProof: isProofExercise(candidates[0].exercise) }
+      : null;
   }
 
   function describeEvidence(mastery) {
     const e = mastery.evidence;
     if (!e.total) return "Aucune tentative évaluée.";
     return e.total + " tentative(s) évaluée(s), dont " + e.independentCorrect + " réussite(s) autonome(s) sur " +
-      e.independentItems + " exercice(s) différent(s)" + (e.verifiedByAi ? ", " + e.verifiedByAi + " bilan(s) IA confirmé(s) par toi" : "") + ".";
+      e.independentItems + " exercice(s) différent(s)" + (e.verifiedByAi ? ", " + e.verifiedByAi + " bilan(s) IA confirmé(s) par toi" : "") + "." +
+      (mastery.isolatedSuccess ? " Une seule réussite autonome ne suffit pas à conclure." : "");
   }
 
   function nextStep(mastery) {
@@ -196,32 +265,70 @@
         ? "Pour la notion « acquise » : " + (2 - e.independentItems) + " réussite(s) autonome(s) sur un autre exercice."
         : "Termine par une réussite pour stabiliser la notion.";
     }
-    if (mastery.level === "proficient") return "Pour la maîtrise durable : une nouvelle réussite autonome au moins " + engine.RETENTION_GAP_DAYS + " jours après les premières, sur un exercice intermédiaire ou plus, un examen ou une colle.";
+    if (mastery.level === "proficient") return "Pour la maîtrise durable : une nouvelle réussite autonome au moins " + PARAMS.defaults.retentionGapDays + " jours après les premières, sur un exercice intermédiaire ou plus, un examen ou une colle.";
     return "Entretiens la notion à la date de révision prévue.";
   }
 
-  // Premier conseil réalisable : on saute les notions qui n'ont plus d'exercice disponible aujourd'hui.
-  function recommend(adaptive, reviews, topics, exercises, options) {
+  const rankFor = (adaptive, reviews, topics, options) => engine.rankRecommendations(profileOf(adaptive, reviews), topicCompetencies(topics), {
+    now: options?.now || Date.now(), scope: scopeForLevel(topics, adaptive.level), goals: adaptive.goals, params: options?.params
+  });
+
+  // Premiers conseils réalisables : on saute les notions qui n'ont plus d'exercice disponible aujourd'hui.
+  function recommendations(adaptive, reviews, topics, exercises, options, limit) {
     const now = options?.now || Date.now();
-    const ranked = engine.rankRecommendations(profileOf(adaptive, reviews), topicCompetencies(topics), {
-      now, scope: scopeForLevel(topics, adaptive.level)
-    });
     const topicById = new Map(topics.map(t => [t.id, t]));
-    for (const entry of ranked) {
-      const picked = selectExercise(entry.competencyId, entry.mastery.level, adaptive, exercises, { now, premium: options?.premium });
+    const out = [];
+    for (const entry of rankFor(adaptive, reviews, topics, { ...options, now })) {
+      if (out.length >= (limit || 1)) break;
+      const picked = selectExercise(entry.competencyId, entry.mastery.level, adaptive, exercises, {
+        now, premium: options?.premium, advancedReady: entry.readiness.advancedReady, params: options?.params
+      });
       if (!picked) continue;
-      return {
+      out.push({
         ...entry,
         topic: topicById.get(entry.competencyId),
         target: entry.targetCompetencyId ? topicById.get(entry.targetCompetencyId) : null,
         exercise: picked.exercise,
         adjustment: picked.adjustment,
         repeated: picked.repeated,
+        support: picked.support,
+        isProof: picked.isProof,
+        questionType: QUESTION_TYPES[entry.type] || "Entraînement",
         evidenceText: describeEvidence(entry.mastery),
         nextStep: nextStep(entry.mastery)
-      };
+      });
     }
-    return null;
+    return out;
+  }
+
+  const recommend = (adaptive, reviews, topics, exercises, options) => recommendations(adaptive, reviews, topics, exercises, options, 1)[0] || null;
+
+  // Avancement de chaque objectif : la notion visée et tous ses prérequis essentiels.
+  function goalProgress(adaptive, topics) {
+    const nodes = topicCompetencies(topics);
+    const rows = new Map(overview(adaptive, topics).map(x => [x.topic.id, x]));
+    return (adaptive.goals?.topics || []).filter(id => rows.has(id)).map(id => {
+      const path = [...GRAPH.ancestors(nodes, id), id].map(step => rows.get(step));
+      const done = path.filter(x => x.mastery.level === "proficient" || x.mastery.level === "secure");
+      return { topic: rows.get(id).topic, mastery: rows.get(id).mastery, total: path.length, done: done.length, next: path.find(x => !done.includes(x))?.topic || null };
+    });
+  }
+
+  // Lacunes classées : les notions fragiles qui bloquent le plus de suites d'abord.
+  function priorityGaps(adaptive, topics) {
+    const counts = GRAPH.dependentCounts(topicCompetencies(topics));
+    return overview(adaptive, topics).filter(x => x.mastery.level === "emerging")
+      .map(x => ({ ...x, blocks: counts[x.topic.id] }))
+      .sort((a, b) => b.blocks - a.blocks || a.mastery.score - b.mastery.score);
+  }
+
+  // Révisions échues maintenant, puis prévues dans les prochains jours.
+  function reviewPlan(reviews, topics, now, days) {
+    const horizon = now + (days || 7) * DAY;
+    const rows = topics.map(topic => ({ topic, review: reviews?.[topic.id] }))
+      .filter(x => x.review && Number.isFinite(x.review.due) && x.review.due <= horizon)
+      .sort((a, b) => a.review.due - b.review.due);
+    return { due: rows.filter(x => x.review.due <= now), upcoming: rows.filter(x => x.review.due > now) };
   }
 
   function recurringErrors(adaptive, now, windowDays) {
@@ -281,7 +388,8 @@
   }
 
   const api = Object.freeze({
-    LEARNER_LEVELS, MASTERY_LABELS, ERROR_LABELS,
+    LEARNER_LEVELS, MASTERY_LABELS, ERROR_LABELS, CONFIDENCE_LABELS, SUPPORT, MAX_GOALS,
+    sanitizeGoals, isProofExercise, targetDifficulty, supportFor, recommendations, goalProgress, priorityGaps, reviewPlan,
     emptyAdaptive, sanitizeAdaptive, scopeForLevel, makeEvent, relabel, migrate, addEvent, reviewFor,
     selectExercise, recommend, describeEvidence, nextStep, recurringErrors, weeklyResults, retention, overview,
     estimate: (adaptive, topicId) => engine.estimateMastery({ attempts: adaptive.events }, topicId)

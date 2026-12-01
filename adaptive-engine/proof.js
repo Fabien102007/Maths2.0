@@ -7,13 +7,15 @@
   const SECTIONS = ["LIGNES", "PREMIERE_ERREUR", "EXPLICATION", "INDICE_1", "INDICE_2", "CORRECTION", "REDACTION", "PROFIL"];
   const VERDICTS = ["valide", "incomplete", "erronee", "indeterminee"];
   const CONFIDENCE = ["haute", "moyenne", "faible"];
-  const ERROR_TYPES = ["calcul", "raisonnement", "cours", "rigueur"];
+  const ERROR_TYPES = ["calcul", "raisonnement", "cours", "definition", "hypothese", "rigueur", "redaction"];
+  // Chaque critère d'une ligne fautive désigne une cause à suivre dans le profil.
+  const CRITERION_ERROR = { implication: "raisonnement", equivalence: "raisonnement", coherence: "raisonnement", quantificateur: "raisonnement", hypothese: "hypothese", definition: "definition", ensemble: "rigueur", justification: "rigueur", redaction: "redaction", calcul: "calcul" };
   const STATUSES = ["juste", "injustifiee", "fausse", "doute_lecture"];
-  const CRITERIA = ["implication", "equivalence", "hypothese", "quantificateur", "ensemble", "calcul", "justification", "coherence", "aucun"];
+  const CRITERIA = ["implication", "equivalence", "hypothese", "quantificateur", "ensemble", "definition", "calcul", "justification", "redaction", "coherence", "aucun"];
   const MAX_LINES = 60;
 
   const STATUS_LABELS = { juste: "Juste", injustifiee: "Insuffisamment justifiée", fausse: "Fausse", doute_lecture: "Doute de lecture" };
-  const CRITERIA_LABELS = { implication: "Implication", equivalence: "Équivalence", hypothese: "Hypothèse d'un théorème", quantificateur: "Quantificateur", ensemble: "Ensemble ou domaine", calcul: "Calcul", justification: "Justification", coherence: "Cohérence logique (circularité)", aucun: "" };
+  const CRITERIA_LABELS = { implication: "Implication", equivalence: "Équivalence", hypothese: "Hypothèse d'un théorème", quantificateur: "Quantificateur", ensemble: "Ensemble ou domaine", calcul: "Calcul", definition: "Définition", redaction: "Rédaction", justification: "Justification", coherence: "Cohérence logique (circularité)", aucun: "" };
 
   const TRANSCRIPTION_INSTRUCTIONS = [
     "TÂCHE UNIQUE : retranscrire la copie manuscrite jointe. N'évalue rien, ne corrige rien, ne complète rien.",
@@ -62,7 +64,7 @@
       numbered(lines),
       "COPIE>>>",
       "",
-      "Vérifie pour chaque ligne : implications et réciproques ; équivalences ; hypothèses des théorèmes utilisés ; quantificateurs et leur ordre ; ensembles et domaines de définition ; calculs ; justifications ; cohérence globale, en particulier tout raisonnement circulaire (utiliser ce qu'il faut démontrer).",
+      "Vérifie pour chaque ligne : implications et réciproques ; équivalences ; hypothèses des théorèmes utilisés ; quantificateurs et leur ordre ; ensembles et domaines de définition ; emploi exact des définitions ; clarté de la rédaction ; calculs ; justifications ; cohérence globale, en particulier tout raisonnement circulaire (utiliser ce qu'il faut démontrer).",
       "Un résultat final juste ne rend pas la démonstration juste. Une rédaction différente de la tienne n'est pas une erreur.",
       "",
       "FORMAT OBLIGATOIRE. Écris exactement ces huit titres, chacun seul sur sa ligne, dans cet ordre.",
@@ -166,14 +168,14 @@
     return {
       usable: true,
       score: p.verdict === "valide" ? 1 : p.verdict === "incomplete" ? 0.5 : 0,
-      errorTypes: p.verdict === "valide" ? [] : p.errorTypes,
+      errorTypes: p.verdict === "valide" ? [] : [...new Set([...ordered.filter(isFault).map(l => CRITERION_ERROR[l.criterion]).filter(Boolean), ...p.errorTypes])],
       firstError: firstFault ? firstFault.number : null,
       reason: ""
     };
   }
 
   const api = Object.freeze({
-    SECTIONS, STATUS_LABELS, CRITERIA_LABELS, TRANSCRIPTION_INSTRUCTIONS, MAX_LINES,
+    CRITERION_ERROR, SECTIONS, STATUS_LABELS, CRITERIA_LABELS, TRANSCRIPTION_INSTRUCTIONS, MAX_LINES,
     parseTranscription, checkConfirmed, splitLines, markersIn, numbered, analysisInstructions, parseReport, assess, isNone
   });
   root.MathEvoProof = api;

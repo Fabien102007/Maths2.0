@@ -7,6 +7,17 @@
   const SCORE_OPTIONS = [["1", "Réussi seul"], ["0.5", "Partiel ou avec aide"], ["0", "Non réussi"]];
   const chip = (ctx, level) => '<span class="ad-chip ad-' + level + '">' + ctx.esc(A.MASTERY_LABELS[level]) + '</span>';
   const percent = value => Math.round(value * 100) + " %";
+  const shortDate = t => new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+  const duration = seconds => seconds < 90 ? seconds + " s" : Math.round(seconds / 60) + " min";
+  // Détail du calcul affiché à l'étudiant : chaque priorité vient de raisons lisibles.
+  const factorList = (ctx, rec) => '<ul class="ad-factors">' + rec.factors.map(f => '<li>' + ctx.esc(f.label) +
+    (f.errorTags ? ' (' + ctx.esc(f.errorTags.map(t => A.ERROR_LABELS[t] || t).join(", ")) + ')' : '') + '</li>').join("") + '</ul>';
+  const ADJUSTMENTS = {
+    up: " Deux réussites autonomes de suite : la difficulté augmente.",
+    down: " Deux échecs de suite : la difficulté baisse.",
+    hold: " Une erreur isolée ne fait pas baisser la difficulté : tu gardes le niveau, avec plus d'accompagnement.",
+    prerequisites: " Pas d'exercice avancé pour l'instant : des prérequis restent à acquérir."
+  };
   const errorChecks = (ctx, name, selected) => '<div class="ad-error-types">' + Object.entries(A.ERROR_LABELS).map(([key, label]) =>
     '<label><input type="checkbox" name="' + name + '" value="' + key + '"' + (selected?.includes(key) ? " checked" : "") + '> ' + ctx.esc(label) + '</label>').join("") + '</div>';
   const checkedValues = (host, name) => [...host.querySelectorAll('input[name="' + name + '"]:checked')].map(i => i.value);
@@ -26,9 +37,9 @@
     }
     title.textContent = (rec.type === "spaced-review" ? "Réviser : " : rec.type === "prerequisite-repair" ? "Consolider un prérequis : " : "Travailler : ") + rec.topic.title;
     text.textContent = rec.reason + (rec.target ? " Notion visée : " + rec.target.title + "." : "");
-    if (meta) meta.innerHTML = '<span>◈ ' + ctx.esc(rec.exercise.title) + '</span><span>' + ctx.esc(rec.exercise.difficulty) + '</span>';
-    if (why) why.innerHTML = '<p><b>Pourquoi ?</b> ' + ctx.esc(rec.evidenceText) +
-      (rec.adjustment === "up" ? " Deux réussites autonomes de suite : la difficulté augmente." : rec.adjustment === "down" ? " Deux échecs de suite : la difficulté baisse." : "") +
+    if (meta) meta.innerHTML = '<span>◈ ' + ctx.esc(rec.exercise.title) + '</span><span>' + ctx.esc(rec.exercise.difficulty) + '</span><span>' + ctx.esc(rec.questionType + (rec.isProof ? " · démonstration" : "")) + '</span><span>' + ctx.esc(rec.support.label) + '</span>';
+    if (why) why.innerHTML = '<p><b>Pourquoi cet exercice ?</b></p>' + factorList(ctx, rec) + '<p>' + ctx.esc(rec.evidenceText) +
+      (ADJUSTMENTS[rec.adjustment] || "") +
       (rec.repeated ? " Tu as déjà tenté cet exercice : refais-le sans relire la correction." : "") +
       '</p><p><b>Ensuite :</b> ' + ctx.esc(rec.nextStep) + '</p>';
     button.textContent = "Commencer cet exercice →";
@@ -55,14 +66,14 @@
 
   function gapsCard(ctx, adaptive, all) {
     const byId = Object.fromEntries(all.map(x => [x.topic.id, x]));
-    const fragile = all.filter(x => x.mastery.level === "emerging").slice(0, 4);
+    const fragile = A.priorityGaps(adaptive, ctx.topics).slice(0, 4);
     const errors = A.recurringErrors(adaptive, Date.now());
     let body = "";
     if (fragile.length) {
       body += fragile.map(x => {
         const missing = (x.topic.prerequisites || []).map(id => byId[id]).filter(p => p && !["proficient", "secure"].includes(p.mastery.level));
         return '<div class="ad-gap"><button type="button" class="ad-row" data-ad-course="' + ctx.esc(x.topic.id) + '"><span>' + ctx.esc(x.topic.title) + '</span>' + chip(ctx, "emerging") + '</button><small>' +
-          ctx.esc(A.describeEvidence(x.mastery)) + (missing.length ? ' Prérequis à vérifier : ' + ctx.esc(missing.map(p => p.topic.title).join(", ")) + '.' : '') + '</small></div>';
+          (x.blocks ? '<b>Compétence bloquante :</b> ' + x.blocks + ' notion(s) en dépendent. ' : '') + ctx.esc(A.describeEvidence(x.mastery)) + (missing.length ? ' Prérequis à vérifier : ' + ctx.esc(missing.map(p => p.topic.title).join(", ")) + '.' : '') + '</small></div>';
       }).join("");
     }
     if (errors.length) {
@@ -90,6 +101,33 @@
       '<p class="subtle">' + dueCount + ' révision(s) à faire aujourd’hui.</p></article>';
   }
 
+  function reviewsCard(ctx) {
+    const plan = A.reviewPlan(ctx.getReviews(), ctx.topics, Date.now(), 7);
+    const list = (items, label) => items.length ? '<h4>' + label + '</h4>' + items.slice(0, 5).map(x =>
+      '<button type="button" class="ad-row" data-ad-course="' + ctx.esc(x.topic.id) + '"><span>' + ctx.esc(x.topic.title) + '</span><small>' + ctx.esc(shortDate(x.review.due)) + '</small></button>').join("") +
+      (items.length > 5 ? '<p class="subtle">et ' + (items.length - 5) + ' autre(s).</p>' : '') : '';
+    return '<article class="panel ad-card" data-ad-card="reviews"><div class="eyebrow">MES RÉVISIONS</div><h3>' + plan.due.length + ' à faire, ' + plan.upcoming.length + ' dans les 7 jours</h3>' +
+      (list(plan.due, "À faire maintenant") + list(plan.upcoming, "À venir") || '<p class="subtle">Les révisions se programment après tes premières évaluations.</p>') + '</article>';
+  }
+
+  function goalsCard(ctx, adaptive) {
+    const goals = adaptive.goals || { topics: [], date: "" };
+    const rows = A.goalProgress(adaptive, ctx.topics).map(g => '<div class="ad-goal"><div class="ad-goal-head"><button type="button" class="ad-row" data-ad-course="' + ctx.esc(g.topic.id) + '"><span>' + ctx.esc(g.topic.title) + '</span>' + chip(ctx, g.mastery.level) + '</button>' +
+      '<button type="button" class="text-btn" data-ad-goal-remove="' + ctx.esc(g.topic.id) + '" aria-label="' + ctx.esc("Retirer l'objectif " + g.topic.title) + '">Retirer</button></div><small>' + g.done + ' étape(s) acquise(s) sur ' + g.total + ' (prérequis compris).' +
+      (g.next ? ' Prochaine : ' + ctx.esc(g.next.title) + '.' : ' Objectif atteint.') + '</small></div>').join("");
+    const choices = ctx.topics.filter(t => !goals.topics.includes(t.id)).map(t => '<option value="' + ctx.esc(t.id) + '">' + ctx.esc(t.title + " · " + t.level) + '</option>').join("");
+    return '<article class="panel ad-card" data-ad-card="goals"><div class="eyebrow">MES OBJECTIFS</div><h3>Ce que je vise</h3>' + (rows || '<p class="subtle">Choisis une notion à maîtriser : les recommandations suivront son chemin de prérequis.</p>') +
+      (goals.topics.length < A.MAX_GOALS ? '<label class="ad-level">Ajouter un objectif<select id="adGoalAdd"><option value="">Choisir une notion…</option>' + choices + '</select></label>' : '') +
+      '<label class="ad-level">Échéance (facultative)<input type="date" id="adGoalDate" value="' + ctx.esc(goals.date) + '"></label></article>';
+  }
+
+  function nextCard(ctx) {
+    const queue = ctx.nextQueue(4);
+    return '<article class="panel ad-card" data-ad-card="next"><div class="eyebrow">ENSUITE</div><h3>Ma file de travail</h3>' + (queue.length ? '<ol class="ad-queue">' + queue.map(rec =>
+      '<li><button type="button" class="ad-row" data-ad-exercise="' + ctx.esc(rec.exercise.id) + '"><span>' + ctx.esc(rec.topic.title) + '<small>' + ctx.esc(rec.questionType + " · " + rec.exercise.difficulty) + '</small></span><i>→</i></button><details class="ad-details"><summary>Pourquoi ?</summary>' + factorList(ctx, rec) + '</details></li>').join("") + '</ol>'
+      : '<p class="subtle">Rien d’autre à proposer aujourd’hui.</p>') + '</article>';
+  }
+
   function renderCockpit(ctx) {
     const host = document.getElementById("adaptiveCockpit");
     const adaptive = ctx.getAdaptive();
@@ -101,7 +139,7 @@
     const header = '<div class="section-heading ad-heading"><div><div class="eyebrow">PARCOURS ADAPTATIF</div><h2>Ton niveau, d’après tes tentatives</h2></div><label class="ad-level">Mon niveau<select id="adLevel"><option value="">Tous les niveaux</option>' +
       A.LEARNER_LEVELS.map(l => '<option' + (adaptive.level === l ? " selected" : "") + '>' + l + '</option>').join("") + '</select></label></div>';
     const cards = adaptive.enabled
-      ? '<div class="ad-grid">' + statusCard(ctx, adaptive, scoped) + gapsCard(ctx, adaptive, all) + progressCard(ctx, adaptive, ctx.dueCount()) + '</div>'
+      ? '<div class="ad-grid">' + statusCard(ctx, adaptive, scoped) + gapsCard(ctx, adaptive, all) + progressCard(ctx, adaptive, ctx.dueCount()) + nextCard(ctx) + reviewsCard(ctx) + goalsCard(ctx, adaptive) + '</div>'
       : '<p class="panel subtle">Le profil adaptatif est désactivé : tes nouvelles réponses ne sont pas analysées.</p>';
     host.innerHTML = header + cards + '<div class="ad-privacy"><label><input type="checkbox" id="adEnabled"' + (adaptive.enabled ? " checked" : "") + '> Enrichir mon profil avec mes réponses (conservé sur cet appareil)</label>' +
       '<button type="button" class="text-btn" id="adErase">Effacer mon suivi pédagogique</button><small>Niveaux calculés à partir de tes auto-évaluations et des bilans que tu confirmes : ce ne sont pas des notes certifiées.</small></div>';
@@ -112,6 +150,33 @@
       if (confirm("Effacer tout ton suivi (tentatives, réussites, diagnostic, bilans Proof, révisions programmées) ? Tes notes, brouillons et sujets sont conservés. Action définitive.")) ctx.eraseAdaptive();
     };
     host.querySelectorAll("[data-ad-course]").forEach(b => b.onclick = () => ctx.openCourse(b.dataset.adCourse));
+    host.querySelectorAll("[data-ad-exercise]").forEach(b => b.onclick = () => ctx.openExercise(b.dataset.adExercise));
+    const setGoals = patch => ctx.updateAdaptive({ goals: A.sanitizeGoals({ ...adaptive.goals, ...patch }, ctx.topics) });
+    const add = host.querySelector("#adGoalAdd");
+    if (add) add.onchange = () => { if (add.value) setGoals({ topics: [...(adaptive.goals?.topics || []), add.value] }); };
+    const date = host.querySelector("#adGoalDate");
+    if (date) date.onchange = () => setGoals({ date: date.value });
+    host.querySelectorAll("[data-ad-goal-remove]").forEach(b => b.onclick = () => setGoals({ topics: adaptive.goals.topics.filter(id => id !== b.dataset.adGoalRemove) }));
+  }
+
+  // Fiche détaillée d'une compétence.
+  function profileDetails(ctx, x) {
+    const m = x.mastery, e = m.evidence, review = ctx.getReviews()[x.topic.id];
+    if (!e.total && !e.recallCount) return "";
+    const errors = Object.entries(e.errorCounts).sort((a, b) => b[1] - a[1]).map(([type, n]) =>
+      (A.ERROR_LABELS[type] || type) + " : " + n + (e.recurringErrors.includes(type) ? " (récurrente)" : "")).join(" · ");
+    const rows = [
+      ["Niveau estimé", m.score === null ? "–" : percent(m.score) + " (indicatif)" + (m.isolatedSuccess ? " · réussite isolée" : "")],
+      ["Réussites", e.correct + ", dont " + e.independentCorrect + " seul"],
+      ["Erreurs", String(e.failures)],
+      ["Types d’erreurs", errors || "aucun signalé"],
+      ["Temps médian", e.medianDurationSec === null ? "non mesuré" : duration(e.medianDurationSec) + " sur " + e.timedCount + " exercice(s)"],
+      ["Confiance dans l’estimation", A.CONFIDENCE_LABELS[m.confidence]],
+      ["Dernier travail", e.lastWorkedAt ? shortDate(e.lastWorkedAt) : "–"],
+      ["Stabilité", review?.stability ? "environ " + Math.round(review.stability) + " j" : "pas encore estimée"],
+      ["Prochaine révision", review ? shortDate(review.due) : "–"]
+    ];
+    return '<dl class="ad-profile">' + rows.map(([k, v]) => '<div><dt>' + k + '</dt><dd>' + ctx.esc(v) + '</dd></div>').join("") + '</dl>';
   }
 
   function renderMasteryList(ctx) {
@@ -121,7 +186,7 @@
     host.innerHTML = A.overview(adaptive, ctx.topics).map(x =>
       '<details class="ad-mastery"><summary><span><b>' + ctx.esc(x.topic.title) + '</b><small>' + ctx.esc(x.topic.category) + ' · ' + ctx.esc(x.topic.level) + '</small></span>' + chip(ctx, x.mastery.level) + '</summary><p>' +
       ctx.esc(A.describeEvidence(x.mastery)) + (x.mastery.evidence.recallCount ? " " + x.mastery.evidence.recallCount + " rappel(s) en révision (ils ne comptent pas comme preuve de maîtrise)." : "") +
-      '</p><p><b>Prochaine étape :</b> ' + ctx.esc(A.nextStep(x.mastery)) + '</p></details>').join("");
+      '</p>' + profileDetails(ctx, x) + '<p><b>Prochaine étape :</b> ' + ctx.esc(A.nextStep(x.mastery)) + '</p></details>').join("");
   }
 
   // Après une tentative non réussie seul : l'étudiant qualifie lui-même ce qui a bloqué.

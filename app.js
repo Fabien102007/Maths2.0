@@ -86,12 +86,14 @@ function markAssisted(id,kind){
 const adaptiveContext=()=>({
  topics:TOPICS,esc,richText,typeset,toast,go,
  getAdaptive:()=>state.adaptive,
+ getReviews:()=>state.reviews,
+ nextQueue:limit=>ADAPT.recommendations(state.adaptive,state.reviews,TOPICS,EXERCISES,{premium:premiumNow()},limit+1).slice(1),
  dueCount:()=>dueTopics().length,
  openExercise:id=>{go("exercises");openExercise(id);},
  openCourse:id=>{const t=topic(id);if(!t)return;activeCourseCategory=t.category;activeCourseLevel=null;go("courses");openTopic(id);},
  updateAdaptive:patch=>{state.adaptive={...state.adaptive,...patch};ensureAdaptive();save();},
  eraseAdaptive:()=>{
-  state.adaptive={...ADAPT.emptyAdaptive(),level:state.adaptive.level,enabled:state.adaptive.enabled,migratedAt:Date.now()};
+  state.adaptive={...ADAPT.emptyAdaptive(),level:state.adaptive.level,enabled:state.adaptive.enabled,migratedAt:Date.now()};workTimer=null;
   Object.assign(state,{assist:{},attempts:{},solved:[],mastered:[],reviews:{},cardReviews:{},diagnostic:null,proofReviews:[],proofPriorities:{}});
   try{localStorage.removeItem(STORE.BEFORE_REPLACE_KEY);localStorage.removeItem(STORE.CORRUPT_KEY);}catch(error){console.warn(error);}
   save();renderProgress();toast("Suivi pédagogique effacé.");},
@@ -110,6 +112,22 @@ const adaptiveContext=()=>({
  }
 });
 const currentRecommendation=()=>adaptiveOn()?ADAPT.recommend(state.adaptive,state.reviews,TOPICS,EXERCISES,{premium:premiumNow()}):null;
+/* Temps de résolution : seules comptent les périodes où l'exercice est affiché à l'écran, avec une activité
+   dans les 10 dernières minutes. Il informe le profil et ne pénalise jamais le niveau. */
+let workTimer=null,lastActivityAt=Date.now();
+["pointerdown","keydown","scroll","touchstart"].forEach(name=>window.addEventListener(name,()=>{lastActivityAt=Date.now();},{passive:true,capture:true}));
+setInterval(()=>{if(workTimer&&activeExercise===workTimer.id&&!document.hidden&&Date.now()-lastActivityAt<600000&&$("#view-exercises")?.classList.contains("active"))workTimer.seconds+=5;},5000);
+// Accompagnement de l'exercice ouvert, selon le niveau actuel sur la notion.
+function supportForExercise(e){
+ if(!adaptiveOn())return null;
+ const history=state.adaptive.events.filter(x=>x.competencyId===e.topic&&x.source!=="recall");
+ return ADAPT.supportFor(ADAPT.estimate(state.adaptive,e.topic).level,history);
+}
+function supportMarkup(e,support){
+ if(!support)return"";
+ const method=support.key==="guided"?topic(e.topic)?.methods?.[0]:null;
+ return '<div class="ad-support ad-support-'+support.key+'"><b>'+esc(support.label)+'</b><span>'+esc(support.text)+'</span>'+(method?'<div class="ad-support-method"><b>Méthode à revoir :</b> '+richText(method)+'</div>':'')+'</div>';
+}
 function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2600)}
 // Réutilise une transition courte pour chaque changement de niveau ou de contenu.
 function animateContent(el){
@@ -376,9 +394,11 @@ function openExercise(id){const e=EXERCISES.find(x=>x.id===id);if(e){const selec
 function renderExercise(id){
  const e=EXERCISES.find(x=>x.id===id);if(!e)return;
  const supportNotice=adaptiveOn()&&ADAPT.estimate(state.adaptive,e.topic).level==="emerging"?'<div class="adaptive-warning">Cette notion est fragile d’après tes dernières tentatives. Reprends la méthode, puis refais un exercice sans aide.</div>':"";
+ const support=supportForExercise(e);
+ if(!workTimer||workTimer.id!==id)workTimer={id,seconds:0};
  const previousProof=(state.proofReviews||[]).slice().reverse().find(x=>x.exerciseId===id);
  const proofCard=previousProof?'<div class="proof-report-card" id="proofReport"></div>':"";
- $("#exerciseDetail").innerHTML='<button class="exercise-back" id="exerciseBack" type="button">← Tous les exercices</button><div class="detail-top"><span class="tag">'+esc(e.category)+' · '+esc(e.difficulty)+'</span><span class="subtle">'+esc(topic(e.topic)?.title||"")+'</span></div>'+supportNotice+'<h2>'+esc(e.title)+'</h2><div class="question-box">'+exerciseRichText(e.question)+'</div><div class="answer-area"><label for="selfAnswer">Ta démarche (facultatif, pour garder une trace)</label><textarea id="selfAnswer" rows="4" placeholder="Pose les étapes de ton raisonnement…">'+esc(state.drafts?.[id]||"")+'</textarea><div class="exercise-actions"><button class="btn ghost" id="hintBtn">Afficher un indice</button><button class="btn ghost" id="solutionBtn">Voir la correction</button><button class="btn ghost" id="askTutor">Demander de l’aide au tuteur</button></div><div id="hintBox" class="hint-box" hidden></div><div id="solutionBox" class="solution-box" hidden></div></div><div class="proof-submit-panel"><div><b>MathEvo Proof <span class="proof-beta">bêta non validée</span></b><p>1. Ta copie est retranscrite. 2. Tu vérifies le texte. 3. Il est analysé ligne par ligne. La fiabilité de la lecture et de la correction n’a pas encore été mesurée sur de vraies copies.</p></div><div class="exam-import-row"><label class="btn secondary exam-file-label" for="proofPhoto">Ajouter une photo</label><input id="proofPhoto" type="file" accept="image/png,image/jpeg,image/webp"><span id="proofPhotoStatus" class="subtle">'+(proofAttachment?.exerciseId===id?esc(proofAttachment.name)+" · prête":"Aucune photo")+'</span></div><button class="btn primary" id="sendProofReview" type="button">Préparer la retranscription</button><small>Réservé à Premium · une photo est envoyée à l’IA dès ce clic ; un texte tapé n’est envoyé qu’après ta confirmation</small><p id="proofStatus" class="subtle" role="status"></p></div><div class="panel proof-confirm" id="proofConfirm" hidden></div>'+proofCard+'<details class="exercise-notebook-details"><summary>Ouvrir mes notes manuscrites</summary><div id="exerciseNotebook"></div></details><div class="self-check"><b>Évalue ton travail en toute honnêteté</b><p>La validation repose sur ton autonomie, pas sur le simple affichage de la correction.</p><div><button class="rating-btn" data-score="0">À reprendre</button><button class="rating-btn" data-score="1">Avec aide</button><button class="rating-btn" data-score="2">Réussi seul</button></div><div id="errorTypePanel" class="ad-blocker" hidden></div></div>';
+ $("#exerciseDetail").innerHTML='<button class="exercise-back" id="exerciseBack" type="button">← Tous les exercices</button><div class="detail-top"><span class="tag">'+esc(e.category)+' · '+esc(e.difficulty)+'</span><span class="subtle">'+esc(topic(e.topic)?.title||"")+'</span></div>'+supportNotice+supportMarkup(e,support)+'<h2>'+esc(e.title)+'</h2><div class="question-box">'+exerciseRichText(e.question)+'</div><div class="answer-area"><label for="selfAnswer">Ta démarche (facultatif, pour garder une trace)</label><textarea id="selfAnswer" rows="4" placeholder="Pose les étapes de ton raisonnement…">'+esc(state.drafts?.[id]||"")+'</textarea><div class="exercise-actions"><button class="btn ghost" id="hintBtn">Afficher un indice</button><button class="btn ghost" id="solutionBtn">Voir la correction</button><button class="btn ghost" id="askTutor">Demander de l’aide au tuteur</button></div><div id="hintBox" class="hint-box" hidden></div><div id="solutionBox" class="solution-box" hidden></div></div><div class="proof-submit-panel"><div><b>MathEvo Proof <span class="proof-beta">bêta non validée</span></b><p>1. Ta copie est retranscrite. 2. Tu vérifies le texte. 3. Il est analysé ligne par ligne. La fiabilité de la lecture et de la correction n’a pas encore été mesurée sur de vraies copies.</p></div><div class="exam-import-row"><label class="btn secondary exam-file-label" for="proofPhoto">Ajouter une photo</label><input id="proofPhoto" type="file" accept="image/png,image/jpeg,image/webp"><span id="proofPhotoStatus" class="subtle">'+(proofAttachment?.exerciseId===id?esc(proofAttachment.name)+" · prête":"Aucune photo")+'</span></div><button class="btn primary" id="sendProofReview" type="button">Préparer la retranscription</button><small>Réservé à Premium · une photo est envoyée à l’IA dès ce clic ; un texte tapé n’est envoyé qu’après ta confirmation</small><p id="proofStatus" class="subtle" role="status"></p></div><div class="panel proof-confirm" id="proofConfirm" hidden></div>'+proofCard+'<details class="exercise-notebook-details"><summary>Ouvrir mes notes manuscrites</summary><div id="exerciseNotebook"></div></details><div class="self-check"><b>Évalue ton travail en toute honnêteté</b><p>La validation repose sur ton autonomie, pas sur le simple affichage de la correction.</p><div><button class="rating-btn" data-score="0">À reprendre</button><button class="rating-btn" data-score="1">Avec aide</button><button class="rating-btn" data-score="2">Réussi seul</button></div><div id="errorTypePanel" class="ad-blocker" hidden></div></div>';
  if(previousProof)ADAPT_UI.renderProofReport(adaptiveContext(),$("#proofReport"),previousProof);
  $("#exerciseBack").onclick=()=>{activeExercise=null;renderExercises();animateContent($("#exerciseList"))};
  $("#askTutor").onclick=()=>openTutorWithContext("Je bloque sur cet exercice : "+e.title+"\n\nÉnoncé : "+e.question+"\n\nAide-moi à démarrer par une question ou un indice, sans dévoiler la correction.",{type:"exercise",topic:e.topic,title:e.title,question:e.question,level:exerciseLevelOf(e),difficulty:e.difficulty,category:e.category});
@@ -387,7 +407,8 @@ function renderExercise(id){
  proofFlow.render(proofExercise(id));
  renderNotebook("exerciseNotebook","exercise:"+id);
  $("#selfAnswer").addEventListener("input",()=>{state.drafts=state.drafts||{};state.drafts[id]=$("#selfAnswer").value;persistSoon();});
- let h=0;$("#hintBtn").onclick=()=>{const hints=e.hints||[];if(h<hints.length){markAssisted(id,"hint");$("#hintBox").hidden=false;$("#hintBox").innerHTML='<b>Indice '+(h+1)+'/'+hints.length+'</b>'+exerciseRichText(hints[h++]);typesetExercise($("#hintBox"));}else toast("Tous les indices ont été affichés.");};
+ const supportHost=$("#exerciseDetail .ad-support-method");if(supportHost)typesetExercise(supportHost);
+ let h=0,hintArmed=false;$("#hintBtn").onclick=()=>{const hints=e.hints||[];if(h<hints.length){if(support?.confirmHint&&h===0&&!hintArmed){hintArmed=true;toast("Cherche encore un peu. Clique à nouveau pour afficher l'indice.");return;}markAssisted(id,"hint");$("#hintBox").hidden=false;$("#hintBox").innerHTML='<b>Indice '+(h+1)+'/'+hints.length+'</b>'+exerciseRichText(hints[h++]);typesetExercise($("#hintBox"));}else toast("Tous les indices ont été affichés.");};
  $("#solutionBtn").onclick=()=>{markAssisted(id,"solution");$("#solutionBox").hidden=false;const raw=Array.isArray(e.solutionSteps)&&e.solutionSteps.length?e.solutionSteps.filter(Boolean).join("\n\n"):(e.answer||"Correction à compléter.");const answer=String(raw).replace(/\*\*\d+\.\s*([^*]+)\*\*/g,"**$1**").replace(/(^|\n)\s*\d+\.\s+(?=[A-ZÀ-ÖØ-Þ])/g,"$1");const body='<div class="solution-narrative">'+exerciseRichText(answer)+'</div>';$("#solutionBox").innerHTML='<div class="solution-heading"><span>✓</span><div><b>Correction rédigée</b><small>Un raisonnement continu, avec les justifications nécessaires</small></div></div><div class="solution-content">'+body+'</div><p class="check-note">'+esc(e.check||"Vérifie que chaque implication est justifiée.")+'</p><label class="ad-finished"><input type="checkbox" id="finishedFirst"'+(assistFor(id).finishedFirst?" checked":"")+'> J’avais terminé ma démarche avant d’ouvrir cette correction</label>';$("#finishedFirst").onchange=event=>{state.assist[id]={...assistFor(id),finishedFirst:event.target.checked};persistStudyState();};typesetExercise($("#solutionBox"));};
  $$(".rating-btn").forEach(button=>button.onclick=()=>recordAttempt(e,+button.dataset.score));
  typesetExercise($("#exerciseDetail .question-box"));
@@ -398,7 +419,8 @@ function recordAttempt(e,rating){
  if(adaptiveOn()){const a=state.attempts[e.topic]||{independent:0,total:0,lastScore:0};a.total++;a.lastScore=score/2;a.history=Array.isArray(a.history)?a.history:[];a.history.push({score:score/2,at:Date.now(),exerciseId:e.id});if(a.history.length>20)a.history.shift();if(score===2)a.independent++;else a.independent=0;state.attempts[e.topic]=a;}
  if(score===2&&!state.solved.includes(e.id))state.solved.push(e.id);
  if(score===2&&state.proofPriorities?.[e.topic])state.proofPriorities[e.topic].active=false;
- recordEvidence({topic:e.topic,itemId:e.id,score:score/2,hintLevel:help.hints,assisted,difficulty:e.difficulty,source:"exercise"});
+ const durationSec=workTimer&&workTimer.id===e.id?workTimer.seconds:undefined;workTimer=null;
+ recordEvidence({topic:e.topic,itemId:e.id,score:score/2,hintLevel:help.hints,assisted,difficulty:e.difficulty,source:"exercise",durationSec});
  const recorded=adaptiveOn()?state.adaptive.events[state.adaptive.events.length-1]:null;
  delete state.assist[e.id];save();
  $$(".rating-btn").forEach(button=>button.disabled=true);

@@ -98,7 +98,7 @@ for (const copy of ["app-notebook-tools.js", "style-notebook-tools.css", "ai-con
   assert.ok(!fs.existsSync(path.join(root, copy)), copy + " : fichier en double ou inutilisé.");
 }
 const appHtml = fs.readFileSync(path.join(root, "app.html"), "utf8");
-const order = ["adaptive-engine/engine.js", "adaptive-engine/mathevo-adapter.js", "adaptive-engine/proof.js", "adaptive-ui.js", "store.js", "math-render.js", "lab-loader.js", "app.js", "account.js"].map(name => appHtml.indexOf('src="' + name + "?"));
+const order = ["adaptive-engine/params.js", "adaptive-engine/graph.js", "adaptive-engine/engine.js", "adaptive-engine/mathevo-adapter.js", "adaptive-engine/proof.js", "adaptive-ui.js", "store.js", "math-render.js", "lab-loader.js", "app.js", "account.js"].map(name => appHtml.indexOf('src="' + name + "?"));
 assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), "app.html : scripts absents ou mal ordonnés.");
 const ids = [...appHtml.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
 assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), [], "app.html : identifiants dupliqués.");
