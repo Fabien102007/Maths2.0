@@ -8,7 +8,7 @@
   <title>MathEvo — Maîtriser les mathématiques</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=20261201-notes-ai1">
+  <link rel="stylesheet" href="style.css?v=20261201-study-paths1">
   <script>window.MATHS4_AI_ENDPOINT="https://shiny-credit-68ac.freitasaguiarfabien.workers.dev/api/tutor";</script>
   <script>
 window.MathJax = {
@@ -45,8 +45,6 @@ window.__mathJaxReady = new Promise(resolve => {
       <button class="nav-link" data-view="home"><span>⌂</span> Vue d'ensemble</button>
       <button class="nav-link" data-view="courses"><span>▤</span> Cours</button>
       <button class="nav-link" data-view="exercises"><span>⌘</span> Exercices</button>
-      <button class="nav-link" data-view="exams"><span>▣</span> Examens</button>
-      <button class="nav-link" data-view="colles"><span>◉</span> Colles</button>
       <button class="nav-link" data-view="tutor"><span>✳</span> Tuteur IA</button>
       <button class="nav-link" data-view="visuals"><span>⌁</span> Laboratoire visuel</button>
       <button class="nav-link" data-view="animations"><span>▶</span> Animations Manim</button>
@@ -105,13 +103,14 @@ window.__mathJaxReady = new Promise(resolve => {
 
     <section class="view" id="view-exercises">
       <div class="page-intro"><div class="eyebrow">ENTRAÎNEMENT ACTIF</div><h1>Les exercices</h1><p>Choisis un domaine, puis un niveau. Les exercices correspondants s'afficheront à l'étape suivante.</p></div>
-      <div id="exerciseThemes" class="course-themes">
-        <button class="course-theme-card" type="button" data-ex-category="Analyse"><span class="course-theme-symbol">∫</span><span><b>Analyse</b><small>Limites, continuité, dérivation, intégration, suites, séries et probabilités…</small></span><i>→</i></button>
-        <button class="course-theme-card" type="button" data-ex-category="Algèbre"><span class="course-theme-symbol">∑</span><span><b>Algèbre</b><small>Espaces vectoriels, matrices, déterminants, polynômes, systèmes et géométrie…</small></span><i>→</i></button>
-      </div>
-      <div id="exerciseTopicsView" hidden><button class="course-back" id="exerciseBackThemes">← Analyse et Algèbre</button>
+      <div id="exerciseLevelPicker" class="study-flow-list" aria-label="Choix du niveau"></div>
+      <div id="exerciseTrackPicker" class="study-flow-list" hidden aria-label="Choix de l'année de prépa"></div>
+      <div id="exerciseThemes" class="course-themes" hidden></div>
+      <div id="exerciseStudyActions" class="study-flow-list" hidden></div>
+      <div id="exerciseTopicsView" hidden>
+        <button class="course-back" id="exerciseBackThemes" type="button">← Retour</button>
         <div class="course-layout"><div class="course-list" id="exerciseTopicList"></div><section id="exerciseWorkspace" hidden>
-          <button class="course-back" id="exerciseTopicBack">← Choisir une autre difficulté</button><h2 id="exerciseTopicHeading" class="exercise-topic-heading"></h2>
+          <button class="course-back" id="exerciseTopicBack" type="button">← Choisir une autre difficulté</button><h2 id="exerciseTopicHeading" class="exercise-topic-heading"></h2>
           <div class="filters"><input id="exerciseSearch" placeholder="Rechercher dans ce chapitre…"><select id="exerciseDifficulty"><option value="all">Toutes difficultés</option><option>Facile</option><option>Intermédiaire</option><option>Avancé</option></select></div>
           <div class="exercise-layout"><div class="exercise-list" id="exerciseList"></div><article class="panel exercise-detail" id="exerciseDetail"><div class="empty-state"><span>⌘</span><h3>À toi de jouer</h3><p>Sélectionne un exercice pour commencer.</p></div></article></div>
         </section></div>
@@ -119,6 +118,7 @@ window.__mathJaxReady = new Promise(resolve => {
     </section>
 
     <section class="view" id="view-exams">
+      <div class="study-subview-back"><button type="button" class="course-back" data-study-back>← Retour à Exercices</button></div>
       <div class="page-intro"><div class="eyebrow">SUJETS ET ÉVALUATIONS</div><h1>Examens</h1><p>Travaille sur de vrais sujets, importe une épreuve courte ou demande à MathEvo de créer un sujet inédit adapté à ton niveau.</p></div>
       <article class="panel official-subjects">
         <div class="eyebrow">ANNALES ET SUJETS OFFICIELS</div><h3>Accéder aux sujets des examens et concours</h3>
@@ -150,6 +150,7 @@ window.__mathJaxReady = new Promise(resolve => {
       <article class="panel exam-notes-panel"><div class="panel-head"><div><div class="eyebrow">CARNET DE TRAVAIL</div><h3>Mes notes sur cet examen</h3></div><span class="subtle">5 pages maximum · local</span></div><div id="examNotebook"></div></article>
     </section>
     <section class="view" id="view-colles">
+      <div class="study-subview-back"><button type="button" class="course-back" data-study-back>← Retour à Exercices</button></div>
       <div class="page-intro"><div class="eyebrow">PRÉPARATION ORALE</div><h1>Colles</h1><p>Entraîne-toi à exposer une définition, démontrer un résultat et résoudre un exercice au tableau avec une rigueur de prépa.</p></div>
       <article class="panel colle-generator">
         <div class="eyebrow">SUJET DE COLLE</div><h3>Une colle structurée, niveau Sup ou Spé</h3>
@@ -364,7 +365,7 @@ window.__mathJaxReady = new Promise(resolve => {
   <script defer src="config.js?v=20261120-supabase-config1"></script>
   <script defer src="data.js?v=20261121-quality18"></script>
   <script defer src="curriculum.js?v=20261124-complexproof1"></script>
-  <script defer src="app.js?v=20261201-notes-ai1"></script>
+  <script defer src="app.js?v=20261201-study-paths1"></script>
   <script defer src="account.js?v=20261124-premiumgate1"></script>
   <script defer src="diagonalisation.js?v=20261125-visual1"></script>
 
