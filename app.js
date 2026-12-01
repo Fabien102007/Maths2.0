@@ -310,7 +310,7 @@ function renderExercises(){
   const levelLabel=activeExerciseTrack||activeExerciseLevel;
   const items=[
    {key:"exercises",title:"Exercices",desc:"Résoudre des problèmes et approfondir les méthodes",icon:"⌘"},
-   {key:"exams",title:"Examens",desc:"Annales, sujets importés et examens blancs"}
+   {key:"exams",title:"Examens",desc:"Annales, sujets importés et examens blancs",icon:"▣"}
   ];
   if(activeExerciseLevel==="Prépa")items.push({key:"colles",title:"Colles",desc:"Préparer un oral au tableau et s'entraîner avec un sujet",teacher:true});
   actions.innerHTML='<button type="button" class="course-back study-flow-back" data-ex-back-categories>← Retour aux domaines</button><div class="exercise-level-intro"><b>Que souhaites-tu travailler ?</b><span>'+esc(levelLabel)+' · '+esc(activeExerciseCategory)+'</span></div>'+items.map(item=>'<button type="button" class="course-theme-card exercise-level-card study-action-card" data-study-action="'+item.key+'"><span class="course-theme-symbol '+(item.teacher?'teacher-board-icon':'')+'">'+(item.teacher?'<svg viewBox="0 0 48 48" role="img" aria-label="Professeur devant un tableau"><rect x="4" y="5" width="40" height="27" rx="3"></rect><path d="M9 12h16M9 17h11M9 22h7M4 36h40"></path><circle cx="34" cy="14" r="4"></circle><path d="M34 19v12m0-7-7 5m7-5 5 4m-5 3-5 8m5-8 6 8M27 29l-5-7"></path></svg>':item.icon)+'</span><span><b>'+item.title+'</b><small>'+item.desc+'</small></span><i>Ouvrir →</i></button>').join("");
