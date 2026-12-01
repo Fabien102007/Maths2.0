@@ -145,7 +145,7 @@ function animateContent(el){
  el.classList.add("content-enter");
 }
 function closeMobileSidebar(){const sidebar=$("#sidebar"),backdrop=$("#sidebarBackdrop");sidebar?.classList.remove("open");backdrop?.classList.remove("visible");document.body.classList.remove("sidebar-open");}
-function go(view){$$(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+view));$$(".nav-link").forEach(b=>b.classList.toggle("active",b.dataset.view===view));$("#crumb").textContent=({home:"Vue d\'ensemble",courses:"Cours",exercises:"Exercices",exams:"Examens",tutor:"Tuteur IA",visuals:"Laboratoire visuel",animations:"Animations Manim",presentation:"Découvrir MathEvo",review:"Révisions",progress:"Progression"})[view]||view;closeMobileSidebar();if(view==="courses")renderCourses();if(view==="exercises")renderExercises();if(view==="exams")renderExamView();if(view==="progress")renderProgress();if(view==="visuals"){renderVisualLibrary();drawVisuals();}if(view==="animations")initManimLibrary();if(view!=="animations"){const video=$("#manimVideo");if(video)video.pause()}if(view==="review"){activeReviewCategory=null;activeReviewLevel=null;renderReviewStart();}window.scrollTo({top:0,behavior:"smooth"})}
+function go(view){$$(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+view));$$(".nav-link").forEach(b=>b.classList.toggle("active",b.dataset.view===view));$("#crumb").textContent=({home:"Vue d\'ensemble",courses:"Cours",exercises:"Exercices",exams:"Examens",colles:"Colles",tutor:"Tuteur IA",visuals:"Laboratoire visuel",animations:"Animations Manim",presentation:"Découvrir MathEvo",review:"Révisions",progress:"Progression"})[view]||view;closeMobileSidebar();if(view==="courses")renderCourses();if(view==="exercises")renderExercises();if(view==="exams")renderExamView();if(view==="colles")renderColleView();if(view==="progress")renderProgress();if(view==="visuals"){renderVisualLibrary();drawVisuals();}if(view==="animations")initManimLibrary();if(view!=="animations"){const video=$("#manimVideo");if(video)video.pause()}if(view==="review"){activeReviewCategory=null;activeReviewLevel=null;renderReviewStart();}window.scrollTo({top:0,behavior:"smooth"})}
 function renderDashboard(){
  const profile=(()=>{try{return JSON.parse(localStorage.getItem('maths2_profile_v1')||'{}')}catch{return {}}})();
  const firstName=profile.guest===true?'':String(profile.firstName||'').trim();
@@ -1195,7 +1195,16 @@ function init(){
  const labCanvas=$("#labCanvas");labCanvas.addEventListener("pointerdown",e=>{if(labType!=="surface3d"&&labType!=="complex3d")return;labDragging={x:e.clientX,y:e.clientY};labCanvas.setPointerCapture(e.pointerId)});labCanvas.addEventListener("pointermove",e=>{if(!labDragging)return;const dx=e.clientX-labDragging.x,dy=e.clientY-labDragging.y;labDragging={x:e.clientX,y:e.clientY};labRotationY+=dx*.009;labRotationX=Math.max(.15,Math.min(1.45,labRotationX+dy*.007));if(labType==="surface3d")$("#labSlider").value=Math.round(labRotationY*180/Math.PI);drawLab()});["pointerup","pointercancel","lostpointercapture"].forEach(ev=>labCanvas.addEventListener(ev,()=>{labDragging=null}));
  window.addEventListener("resize",()=>{if($("#view-visuals")?.classList.contains("active"))drawLab()});
  if(state.lastDay!==new Date().toDateString()){const yesterday=new Date(Date.now()-86400000).toDateString();state.streak=state.lastDay===yesterday?state.streak+1:1;state.lastDay=new Date().toDateString();save()}
- $("#startIntelligentExam")?.addEventListener("click",startIntelligentExam);$("#submitIntelligentExam")?.addEventListener("click",submitIntelligentExam);
+ $("#startIntelligentExam")?.addEventListener("click",startIntelligentExam);
+ $("#submitIntelligentExam")?.addEventListener("click",submitIntelligentExam);
+ $("#importExamUrl")?.addEventListener("click",importExamSubjectUrl);
+ $("#examSubjectFile")?.addEventListener("change",event=>{const file=event.target.files?.[0];if(file)importExamSubjectFile(file);event.target.value="";});
+ $("#examAnswer")?.addEventListener("input",event=>{state.examDraft=event.target.value;persistStudyState();});
+ $("#examCopyFile")?.addEventListener("change",async event=>{const file=event.target.files?.[0];if(!file)return;if(file.size>8*1024*1024){toast("Photo limitée à 8 Mo.");event.target.value="";return;}try{pendingExamCopyImage=await resizeImage(file);$("#examCopyStatus").textContent=file.name+" · prête";}catch(error){pendingExamCopyImage=null;toast("Impossible de lire cette photo.");}});
+ $("#submitExamPhoto")?.addEventListener("click",submitExamPhoto);
+ $("#generateColle")?.addEventListener("click",startColle);
+ $("#colleAnswer")?.addEventListener("input",event=>{state.colleDraft=event.target.value;persistStudyState();});
+ $("#submitColle")?.addEventListener("click",submitColle);
  renderDashboard();renderCourses();renderExercises();renderProgress();go("home");typeset(document.body);
  if("serviceWorker" in navigator){navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>reg.update()).catch(()=>{});}
 }
