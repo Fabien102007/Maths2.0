@@ -1318,7 +1318,7 @@ function init(){
  $("#exerciseBackThemes").onclick=()=>{activeExerciseDifficulty=null;activeExercise=null;activeExerciseStage=(activeExerciseLevel==="L1"||activeExerciseLevel==="Prépa")?"actions":"categories";$(".exercise-layout").classList.remove("exercise-open");renderExercises();animateContent(activeExerciseStage==="actions"?$("#exerciseStudyActions"):$("#exerciseThemes"))};
   // Les catégories sont gérées par délégation globale pour rester actives après les rerendus.
  $("#exerciseTopicBack").onclick=()=>{activeExerciseDifficulty=null;activeExercise=null;$(".exercise-layout").classList.remove("exercise-open");renderExercises();animateContent($("#exerciseTopicList"))};
- $("[data-study-back]").forEach(b=>b.onclick=()=>{go("exercises");renderExercises();animateContent($("#exerciseLevelPicker"))});
+ $$("[data-study-back]").forEach(b=>b.onclick=()=>{go("exercises");renderExercises();animateContent($("#exerciseLevelPicker"))});
  ["exerciseSearch","exerciseDifficulty"].forEach(id=>$("#"+id).addEventListener("input",renderExercises));
  $("#tutorModes").onclick=e=>{const b=e.target.closest("[data-mode]");if(!b)return;activeMode=b.dataset.mode;$$(".mode").forEach(x=>x.classList.toggle("active",x===b));$("#tutorStatus").textContent="Mode sélectionné : "+b.textContent};
  $("#sendChat").onclick=sendChat;$("#chatInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendChat()}});
