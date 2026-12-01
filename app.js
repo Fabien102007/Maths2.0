@@ -1,6 +1,6 @@
 (() => {
 "use strict";
-const $ = s => document.querySelector(s), $ = s => [...document.querySelectorAll(s)];
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const DEMO_TUTOR = new URLSearchParams(window.location.search).get("demoTutor")==="1";
 const KEY="maths4_studio_v1";
 const blank=()=>({mastered:[],solved:[],attempts:{},reviews:{},cardReviews:{},drafts:{},diagnostic:null,examDraft:"",sessions:0,reviewCount:0,lastDay:"",streak:0,});
