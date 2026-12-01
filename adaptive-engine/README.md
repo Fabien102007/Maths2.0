@@ -52,8 +52,11 @@ L'exercice proposé adapte la difficulté (deux réussites autonomes : plus diff
 
 ## MathEvo Proof
 
-L'IA doit répondre avec les sections `TRANSCRIPTION`, `ANALYSE`, `PREMIERE_ERREUR`, `EXPLICATION`, `INDICE_1`, `INDICE_2`, `CORRECTION`, `REDACTION`, `PROFIL` (JSON). Le profil n'est modifié que si la réponse respecte ce format, n'est ni illisible, ni indéterminée, ni de confiance faible, justifie l'erreur qu'elle signale, **et** que l'étudiant la confirme. La confiance affichée est celle que l'IA déclare : elle n'est pas vérifiée.
+1. **Retranscription seule** de la photo, avec `[illisible]` et `[ambigu : a ou b]`.
+2. **Confirmation par l’étudiant** : aucune analyse tant qu’un marqueur subsiste ; toute modification redemande la confirmation.
+3. **Analyse du texte confirmé**, sans la photo, avec un statut et un critère par ligne (`LIGNES`), puis `PREMIERE_ERREUR`, `EXPLICATION`, `INDICE_1`, `INDICE_2`, `CORRECTION`, `REDACTION`, `PROFIL`.
 
+L’application refuse une réponse qui ne couvre pas chaque ligne, se contredit (première erreur, verdict), conteste sans justification ou repose sur un doute de lecture. Ces contrôles ne vérifient pas la justesse mathématique de l’IA. Le profil n’est modifié qu’après confirmation de l’étudiant.
 ## Limites
 
 - La plupart des niveaux reposent sur l'auto-évaluation de l'étudiant.
@@ -66,5 +69,6 @@ L'IA doit répondre avec les sections `TRANSCRIPTION`, `ANALYSE`, `PREMIERE_ERRE
 ```bash
 node adaptive-engine/tests.js
 node adaptive-engine/integration-tests.js
+node --test tests/proof.test.cjs
 node scripts/validate-content.cjs
 ```

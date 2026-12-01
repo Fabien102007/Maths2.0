@@ -179,22 +179,23 @@
       ctx.typeset(host);
       return;
     }
-    const verdict = P.assess(report), s = report.sections, p = report.profile;
+    const verdict = P.assess(report, review.lines?.length), s = report.sections, p = report.profile;
+    const lineRows = [...report.lines].sort((a, b) => a.number - b.number).map(l => '<li class="proof-line proof-' + ctx.esc(l.status) + (verdict.usable && verdict.firstError === l.number ? ' proof-first' : '') + '"><div class="proof-line-head"><b>L' + l.number + '</b><span class="proof-line-status">' + ctx.esc(P.STATUS_LABELS[l.status] || l.status) + '</span>' + (P.CRITERIA_LABELS[l.criterion] ? '<span class="proof-line-criterion">' + ctx.esc(P.CRITERIA_LABELS[l.criterion]) + '</span>' : '') + '</div><div class="proof-line-text">' + ctx.richText(review.lines?.[l.number - 1] || "") + '</div>' + (l.justification ? '<div class="proof-line-why">' + ctx.richText(l.justification) + '</div>' : '') + '</li>').join("");
     const block = (title, text) => text ? '<section class="ad-proof-section"><h4>' + title + '</h4><div>' + ctx.richText(text) + '</div></section>' : "";
-    const showError = !P.isNone(s.PREMIERE_ERREUR) && p.verdict !== "indeterminee";
+    const showError = verdict.usable && p.verdict !== "valide" && !!s.EXPLICATION;
     let confirmBox;
     if (review.status === "recorded") confirmBox = '<p class="ad-saved">✓ Bilan ajouté à ton profil.</p>';
     else if (review.status === "rejected") confirmBox = '<p class="subtle">Bilan écarté : il n’a pas modifié ton profil.</p>';
-    else if (!verdict.usable) confirmBox = '<p class="ad-warning">' + ctx.esc(verdict.reason) + '</p>';
+    else if (!verdict.usable) confirmBox = "";
     else confirmBox = '<div class="ad-confirm"><b>Ce bilan te semble-t-il juste ?</b><small>L’IA peut se tromper. Rien n’entre dans ton profil sans ta confirmation.</small>' + (verdict.reason ? '<p class="ad-warning">' + ctx.esc(verdict.reason) + '</p>' : '') +
       (verdict.score < 1 ? errorChecks(ctx, "proof-error", verdict.errorTypes) : '') + '<div><button type="button" class="btn primary" data-proof-accept>Ajouter à mon profil</button><button type="button" class="btn ghost" data-proof-reject>Ce bilan est faux ou douteux</button></div></div>';
-    host.innerHTML = '<div class="eyebrow">DERNIER BILAN MATHEVO PROOF</div><h3>' + ctx.esc(VERDICT_LABELS[p.verdict]) + '</h3><p class="subtle">Lisibilité : ' + ctx.esc(p.readability) + ' · Confiance déclarée par l’IA : ' + ctx.esc(p.confidence) + '</p>' +
-      block("Transcription de ta copie (à vérifier)", s.TRANSCRIPTION) +
-      '<details><summary>Analyse étape par étape</summary><div>' + ctx.richText(s.ANALYSE) + '</div></details>' +
-      (showError ? block("Première étape à revoir", s.PREMIERE_ERREUR) + block("Pourquoi", s.EXPLICATION) : '') +
+    host.innerHTML = '<div class="eyebrow">DERNIER BILAN MATHEVO PROOF · BÊTA</div><h3>' + ctx.esc(verdict.usable ? VERDICT_LABELS[p.verdict] : "Analyse non retenue") + '</h3><p class="subtle">Confiance déclarée par l’IA : ' + ctx.esc(p.confidence) + '. L’application vérifie la cohérence de la réponse, pas la justesse mathématique de l’IA.</p>' +
+      (verdict.usable ? "" : '<p class="ad-warning">' + ctx.esc(verdict.reason) + '</p>') +
+      '<ol class="proof-lines" aria-label="Analyse ligne par ligne">' + lineRows + '</ol>' +
+      (showError ? block("Pourquoi la ligne " + (verdict.usable && verdict.firstError ? verdict.firstError : "signalée") + " pose problème", s.EXPLICATION) : '') +
       block("Rédaction mathématique", s.REDACTION) +
       '<div class="ad-hints" data-proof-hints></div><div class="ad-proof-actions">' + (s.INDICE_1 ? '<button type="button" class="btn ghost" data-proof-hint>Afficher un indice</button>' : '') +
-      '<button type="button" class="btn ghost" data-proof-solution>Révéler la correction</button></div><div data-proof-correction hidden></div>' + confirmBox + '<small>' + ctx.esc(when) + '</small>';
+      '<button type="button" class="btn ghost" data-proof-solution>Révéler la correction</button><button type="button" class="btn ghost" data-proof-misread>L’IA a mal lu ma copie</button></div><div data-proof-correction hidden></div>' + confirmBox + '<small>' + ctx.esc(when) + '</small>';
     const hints = [s.INDICE_1, s.INDICE_2].filter(Boolean);
     let shown = 0;
     const hintButton = host.querySelector("[data-proof-hint]");
@@ -215,6 +216,7 @@
       ctx.markAssisted(review.exerciseId, "solution");
       ctx.typeset(area);
     };
+    host.querySelector("[data-proof-misread]").onclick = () => ctx.misreadProof(review);
     const accept = host.querySelector("[data-proof-accept]");
     if (accept) accept.onclick = () => {
       if (!ctx.getAdaptive().enabled) { ctx.toast("Le profil adaptatif est désactivé sur la vue d’ensemble."); return; }

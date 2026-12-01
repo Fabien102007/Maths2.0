@@ -6,11 +6,10 @@ const path = require("node:path");
 const vm = require("node:vm");
 const engine = require("./engine.js");
 const A = require("./mathevo-adapter.js");
-const P = require("./proof.js");
 
 const root = path.resolve(__dirname, "..");
 const context = vm.createContext({ window: {}, console });
-for (const file of ["data.js", "curriculum.js"]) vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
+for (const file of ["data.js", "curriculum.js", "course-revisions.js", "exercise-revisions.js"]) vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
 const TOPICS = JSON.parse(JSON.stringify(context.window.TOPICS));
 const EXERCISES = JSON.parse(JSON.stringify(context.window.EXERCISES));
 
@@ -202,39 +201,6 @@ test("les indicateurs de progression viennent des tentatives", () => {
   assert.equal(weeks.reduce((s, w) => s + w.attempts, 0), 3);
   assert.deepEqual(A.retention(a), { attempts: 1, autonomous: 1, rate: 1 });
   assert.equal(A.retention(A.emptyAdaptive()).rate, null);
-});
-
-const report = (profile, firstError = "Ligne 2 : la limite est utilisée avant d'être justifiée.") => [
-  "## TRANSCRIPTION", "u_n tend vers 0", "## ANALYSE", "Étape 1 juste.", "## PREMIÈRE_ERREUR", firstError, "## EXPLICATION", "Hypothèse manquante.",
-  "## INDICE_1", "Quelle définition ?", "## INDICE_2", "Choisis N.", "## CORRECTION", "Soit ε>0.", "## RÉDACTION", "Quantificateurs absents.",
-  "## PROFIL", JSON.stringify(profile)
-].join("\n");
-const good = { verdict: "erronee", lisibilite: "bonne", confiance: "haute", types_erreur: ["rigueur", "inconnu"] };
-
-test("un bilan structuré est lu, avec ou sans accents dans les titres", () => {
-  const parsed = P.parseReport(report(good));
-  assert.equal(parsed.structured, true);
-  const verdict = P.assess(parsed);
-  assert.equal(verdict.usable, true);
-  assert.equal(verdict.score, 0);
-  assert.deepEqual(verdict.errorTypes, ["rigueur"]);
-});
-
-test("une réponse libre ou un JSON invalide n'alimente pas le profil", () => {
-  for (const reply of ["Ta preuve est fausse.", report({ verdict: "nul" }), ""]) {
-    assert.equal(P.assess(P.parseReport(reply)).usable, false);
-  }
-});
-
-test("illisible, indéterminé ou peu fiable : aucune écriture proposée", () => {
-  for (const patch of [{ lisibilite: "illisible" }, { verdict: "indeterminee" }, { confiance: "faible" }]) {
-    assert.equal(P.assess(P.parseReport(report({ ...good, ...patch }))).usable, false, JSON.stringify(patch));
-  }
-});
-
-test("un verdict d'erreur sans erreur précise est refusé", () => {
-  assert.equal(P.assess(P.parseReport(report(good, "AUCUNE"))).usable, false);
-  assert.equal(P.assess(P.parseReport(report({ ...good, verdict: "valide" }, "AUCUNE"))).score, 1);
 });
 
 test("les tentatives suivent un exercice reclassé, sans toucher aux rappels ni aux examens", () => {

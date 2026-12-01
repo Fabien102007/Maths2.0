@@ -116,12 +116,100 @@
       await nav("tutor"); q("#chatInput").value = "question générale"; q("#sendChat").click(); await wait(500);
       check(aiCalls.length === 1 && !aiCalls[0].image, "image jointe au tuteur");
     });
-    await test("une preuve part avec sa photo et sans l'historique", async () => {
+    const fakeAnalysis = ["## LIGNES", "L1 | juste | aucun |", "L2 | fausse | calcul | Le calcul de cette ligne est faux (réponse fictive).", "## PREMIERE_ERREUR", "L2", "## EXPLICATION", "Explication fictive.", "## INDICE_1", "Indice fictif ?", "## INDICE_2", "Autre indice.", "## CORRECTION", "SOLUTION-FICTIVE", "## REDACTION", "Remarque.", "## PROFIL", '{"verdict":"erronee","confiance":"haute","types_erreur":["calcul"]}'].join("\n");
+    const edit = value => { const area = q("#proofTranscript"); area.value = value; area.dispatchEvent(new w.Event("input")); };
+    await test("Proof étape 1 : la photo part seule, pour retranscription, sans historique", async () => {
       await openExercise(); await attachProofPhoto(); aiCalls.length = 0;
+      aiReply = "## TRANSCRIPTION\nL1 : Soit $x>0$.\nL2 : alors [ambigu : 2x ou 2z] $>0$";
       q("#sendProofReview").click(); await wait(900);
-      check(aiCalls.length === 1, "aucun envoi"); check(String(aiCalls[0].image).startsWith("data:image/"), "photo absente");
-      check(aiCalls[0].messages.length === 1, "historique joint : " + aiCalls[0].messages.length);
+      check(aiCalls.length === 1, "envois : " + aiCalls.length); check(String(aiCalls[0].image).startsWith("data:image/"), "photo absente");
+      check(aiCalls[0].messages.length === 1, "historique joint"); check(aiCalls[0].text.includes("N'évalue rien"), "consigne de retranscription absente");
+      check(!q("#proofConfirm").hidden && q("#proofTranscript").value.includes("[ambigu"), "retranscription non affichée");
+      check(q("#proofConfirm .proof-photo"), "photo non affichée pour comparaison");
     });
+    await test("Proof : impossible d'analyser avec un doute de lecture ou sans confirmation", async () => {
+      q("#proofCertify").click(); await wait(150); check(q("#proofAnalyse").disabled, "analyse possible malgré le doute");
+      edit("Soit $x>0$.\nalors $2x<0$"); await wait(150); check(q("#proofAnalyse").disabled, "confirmation non redemandée après modification");
+      q("#proofCertify").click(); await wait(150); check(!q("#proofAnalyse").disabled, "bouton bloqué");
+    });
+    await test("Proof : la retranscription en cours survit à un rechargement", async () => {
+      await boot(); premium(); await openExercise();
+      const saved = Object.keys(state().proofDrafts || {}); check(saved.length === 1, "brouillon perdu");
+      check(!JSON.stringify(state().proofDrafts).includes("data:image"), "photo enregistrée");
+    });
+    await test("Proof étape 2 : seul le texte confirmé est analysé, ligne par ligne", async () => {
+      const id = Object.keys(state().proofDrafts)[0];
+      if (!q("#proofTranscript")) { q("#exerciseBack").click(); await wait(200); q('#exerciseList [data-ex="' + id + '"]')?.click(); await wait(500); }
+      check(q("#proofTranscript"), "panneau absent"); aiCalls.length = 0; aiReply = fakeAnalysis;
+      const events = state().adaptive.events.length;
+      q("#proofCertify").click(); await wait(150); q("#proofAnalyse").click(); await wait(1200);
+      check(aiCalls.length === 1 && !aiCalls[0].image, "image jointe à l'analyse"); check(aiCalls[0].text.includes("L2 : alors $2x<0$"), "texte confirmé absent");
+      check(qq("#proofReport .proof-line").length === 2, "analyse par ligne absente"); check(q("#proofReport .proof-first b").textContent === "L2", "première erreur non mise en évidence");
+      check(!q("#proofReport").textContent.includes("SOLUTION-FICTIVE"), "correction visible trop tôt");
+      check(state().adaptive.events.length === events, "profil modifié sans confirmation");
+    });
+    await test("Proof : indices puis correction à la demande, puis confirmation", async () => {
+      q("#proofReport [data-proof-hint]").click(); q("#proofReport [data-proof-solution]").click(); await wait(300);
+      check(q("#proofReport").textContent.includes("SOLUTION-FICTIVE"), "correction absente");
+      const events = state().adaptive.events.length; q("#proofReport [data-proof-accept]").click(); await wait(300);
+      check(state().adaptive.events.length >= events && state().adaptive.events.at(-1).source === "proof", "non enregistré");
+    });
+    await test("Proof : « l'IA a mal lu » ramène au texte sans toucher au profil", async () => {
+      const events = JSON.stringify(state().adaptive.events); q("#proofReport [data-proof-misread]").click(); await wait(500);
+      check(q("#proofTranscript")?.value.includes("2x<0"), "texte non repris"); check(JSON.stringify(state().adaptive.events) === events, "profil modifié");
+      q("#proofDiscard").click(); await wait(200); check(q("#proofConfirm").hidden, "abandon inopérant");
+    });
+    await test("Proof : réponse contradictoire affichée comme non retenue", async () => {
+      q("#selfAnswer").value = "ligne un\nligne deux"; q("#selfAnswer").dispatchEvent(new w.Event("input")); aiCalls.length = 0;
+      q("#sendProofReview").click(); await wait(300); check(aiCalls.length === 0, "texte envoyé avant confirmation");
+      aiReply = fakeAnalysis.replace('"erronee"', '"valide"'); q("#proofCertify").click(); await wait(150); q("#proofAnalyse").click(); await wait(1200);
+      check(q("#proofReport").textContent.includes("Analyse non retenue") && !q("#proofReport [data-proof-accept]"), "verdict contradictoire accepté");
+    });
+    await test("tuteur : niveau, paliers d'indices et solution sur demande", async () => {
+      aiReply = "Réponse fictive."; await nav("tutor"); q("#clearChat").click(); aiCalls.length = 0;
+      q("#chatInput").value = "je ne comprends pas la continuité"; q("#sendChat").click(); await wait(600);
+      check(aiCalls[0].text.includes("Palier 0") && aiCalls[0].text.includes("Extrait du cours MathEvo « Continuité »"), "consignes initiales");
+      q("#tutorHint").click(); await wait(600); check(aiCalls[1].text.includes("Palier 1"), "palier 1");
+      q("#tutorHint").click(); await wait(600); check(aiCalls[2].text.includes("Palier 2"), "palier 2");
+      w.confirm = () => false; q("#tutorSolution").click(); await wait(300); check(aiCalls.length === 3, "solution envoyée sans confirmation");
+      w.confirm = () => true; q("#tutorSolution").click(); await wait(600); check(aiCalls[3].text.includes("demande explicitement la solution"), "solution");
+      q("#chatInput").value = "autre question"; q("#sendChat").click(); await wait(600); check(!aiCalls[4].text.includes("demande explicitement la solution"), "mode solution resté actif");
+    });
+    await test("cours : les 26 fiches affichent démonstrations en étapes et contre-exemples sans formule cassée", async () => {
+      await boot(); const problems = [];
+      for (const t of w.TOPICS) {
+        await nav("courses"); const input = q("#courseSearch"); input.value = t.title; input.dispatchEvent(new w.Event("input")); await wait(60);
+        const item = q('[data-topic="' + t.id + '"]'); if (!item) { problems.push(t.id + " introuvable"); continue; }
+        item.click(); await wait(450);
+        const detail = q("#courseDetail"); qq("#courseDetail details").forEach(x => x.open = true);
+        const cards = qq("#courseDetail .theorem-card").length, expected = t.theorems.length;
+        if (cards !== expected) problems.push(t.id + " : " + cards + "/" + expected + " théorèmes");
+        if (qq("#courseDetail ol.proof-steps").length !== expected) problems.push(t.id + " : étapes");
+        if (!detail.querySelector(".lesson-counter")) problems.push(t.id + " : contre-exemples");
+        if (detail.querySelector("mjx-merror, [data-mjx-error]")) problems.push(t.id + " : formule en erreur");
+        const copy = detail.cloneNode(true); copy.querySelectorAll("mjx-container").forEach(n => n.remove());
+        if (/\\[a-zA-Z]{2,}|\$/.test(copy.textContent)) problems.push(t.id + " : LaTeX brut « " + copy.textContent.match(/.{0,20}(\\[a-zA-Z]{2,}|\$).{0,20}/)[0] + " »");
+      }
+      check(!problems.length, problems.slice(0, 8).join(" ; "));
+    });
+    await test("nouveaux exercices : énoncé, indices et correction rendus", async () => {
+      const problems = []; await boot(); premium();
+      for (const e of w.EXERCISES.filter(x => x.id.startsWith("adv-"))) {
+        await nav("courses"); const input = q("#courseSearch"); const t = w.TOPICS.find(x => x.id === e.topic); input.value = t.title; input.dispatchEvent(new w.Event("input")); await wait(40);
+        q('[data-topic="' + t.id + '"]').click(); await wait(150); q("#topicExercise").click(); await wait(200);
+        q("#exerciseBack")?.click(); await wait(100);
+        const select = q("#exerciseDifficulty"); select.value = "Avancé"; select.dispatchEvent(new w.Event("change")); await wait(150);
+        const button = q('#exerciseList [data-ex="' + e.id + '"]'); if (!button) { problems.push(e.id + " absent de la liste"); continue; }
+        button.click(); await wait(450); q("#hintBtn").click(); q("#hintBtn").click(); q("#solutionBtn").click(); await wait(500);
+        const box = q("#exerciseDetail");
+        if (box.querySelector("mjx-merror, [data-mjx-error]")) problems.push(e.id + " : formule en erreur");
+        const copy = box.cloneNode(true); copy.querySelectorAll("mjx-container, textarea").forEach(n => n.remove());
+        const left = copy.querySelector(".question-box").textContent + copy.querySelector("#solutionBox").textContent;
+        if (/\\[a-zA-Z]{2,}|\$/.test(left)) problems.push(e.id + " : LaTeX brut");
+      }
+      check(!problems.length, problems.slice(0, 8).join(" ; "));
+    });
+
     await test("une photo jointe au tuteur ne part pas avec un examen", async () => {
       await nav("tutor"); const canvasPhoto = "x";
       const canvas = d.createElement("canvas"); canvas.width = 20; canvas.height = 20;
@@ -203,6 +291,15 @@
         check(!wide.length, wide.join(", "));
       });
     }
+    await test("affichage 375 px : les 26 fiches de cours, démonstrations ouvertes, ne débordent pas", async () => {
+      await boot("", 375); const wide = [];
+      for (const t of w.TOPICS) {
+        await nav("courses"); const input = q("#courseSearch"); input.value = t.title; input.dispatchEvent(new w.Event("input")); await wait(60);
+        q('[data-topic="' + t.id + '"]').click(); await wait(350); qq("#courseDetail details").forEach(x => x.open = true); await wait(300);
+        const extra = d.documentElement.scrollWidth - d.documentElement.clientWidth; if (extra > 1) wide.push(t.id + " +" + extra);
+      }
+      check(!wide.length, wide.join(", "));
+    });
     await test("menu mobile : ouverture, choix d'une vue, fermeture", async () => {
       await boot("", 375); q("#mobileMenu").click(); await wait(200); check(q("#sidebar").classList.contains("open"), "menu fermé");
       await nav("review"); check(!q("#sidebar").classList.contains("open") && view() === "review", "menu resté ouvert");

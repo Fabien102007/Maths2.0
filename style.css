@@ -905,3 +905,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .account-wipe{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.5;margin:12px 0;color:var(--muted)}
 :where(button,a,summary,input,select,textarea):focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 .account-dialog label.account-wipe{display:flex;flex-direction:row;align-items:flex-start}.account-dialog label.account-wipe input{width:16px;height:16px;min-height:0;flex:0 0 16px;margin:2px 0 0;padding:0}
+
+/* Démonstrations en étapes. */
+ol.proof-steps{list-style:none;padding:0;margin:0}.proof-step-title{display:block;margin-bottom:5px;color:var(--cyan)}.proof-step-content{min-width:0;overflow-wrap:anywhere}.proof-step-content mjx-container{max-width:100%;overflow-x:auto;overflow-y:hidden}.lesson-counter>div{margin-top:9px}
+
+/* MathEvo Proof : vérification de la retranscription et analyse par ligne. */
+.proof-beta{font-size:9px;letter-spacing:.6px;text-transform:uppercase;color:#ffd89a;border:1px solid #6d5630;border-radius:6px;padding:3px 6px;margin-left:6px}
+.proof-confirm{margin:14px 0;min-width:0}.proof-photo{display:block;max-width:100%;max-height:420px;margin:10px 0;border-radius:10px;border:1px solid var(--line)}
+.proof-label{display:block;font-size:12px;font-weight:700;margin:12px 0 6px}#proofTranscript{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:11px;padding:11px;font-family:ui-monospace,Consolas,monospace;font-size:13px;line-height:1.7}
+.proof-preview{margin-top:9px}.proof-preview-line{display:flex;gap:10px;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px}.proof-preview-line span{min-width:0;overflow-wrap:anywhere}
+.proof-lines{list-style:none;padding:0;margin:14px 0;display:grid;gap:8px}.proof-line{--mark:#4b5a7d;border:1px solid var(--line);border-left:4px solid var(--mark);border-radius:10px;padding:10px 12px;min-width:0}.proof-juste{--mark:#57d6a2}.proof-injustifiee{--mark:#f3bd69}.proof-fausse{--mark:#f2808f}.proof-doute_lecture{--mark:#a99bff}.proof-first{box-shadow:0 0 0 2px var(--mark)}
+.proof-line-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:11px}.proof-line-status{color:var(--mark);font-weight:700}.proof-line-criterion{color:var(--muted)}.proof-line-text,.proof-line-why{font-size:13px;line-height:1.7;overflow-wrap:anywhere;margin-top:6px}.proof-line-why{color:#b8c4dc;font-size:12px}
+.tutor-ladder{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:9px}
+.course-layout,.course-detail,.theorem-card,.theorem-proof,.lesson-section-content{min-width:0}.proof-step-content mjx-container:not([display="true"]),.theorem-statement mjx-container:not([display="true"]),.lesson-warning mjx-container:not([display="true"]){display:inline-block;max-width:100%;overflow-x:auto;overflow-y:hidden;vertical-align:middle}

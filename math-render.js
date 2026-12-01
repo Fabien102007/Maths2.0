@@ -95,16 +95,12 @@ const lessonText=value=>{
 };
 // Les formules brutes sont converties après insertion dans le DOM par mathifyTextNodes.
 const proofMarkup=value=>{
- const source=String(value??"").trim();
- const paragraphs=source.split(/\n\s*\n/).map(p=>p.trim()).filter(Boolean);
- const steps=paragraphs.flatMap(paragraph=>{
-  const sentences=paragraph.split(/(?<=[.!?])\s+(?=[A-ZÀ-ÖØ-Þ])/u).map(s=>s.trim()).filter(Boolean);
-  const grouped=[];
-  for(let i=0;i<sentences.length;i+=3)grouped.push(sentences.slice(i,i+3).join(" "));
-  return grouped;
- });
- if(!steps.length)return richText(source);
- return '<div class="proof-steps">'+steps.map((step,i)=>'<div class="proof-step"><span class="proof-step-index">'+String(i+1).padStart(2,"0")+'</span><div class="proof-step-content">'+richText(step)+'</div></div>').join("")+'</div>';
+ const steps=String(value??"").trim().split(/\n\s*\n/).map(p=>p.trim()).filter(Boolean);
+ if(!steps.length)return "";
+ return '<ol class="proof-steps">'+steps.map((step,i)=>{
+  const heading=step.match(/^\*\*(.+?)\.\*\*\s*([\s\S]*)$/);
+  return '<li class="proof-step"><span class="proof-step-index">'+String(i+1).padStart(2,"0")+'</span><div class="proof-step-content">'+(heading?'<b class="proof-step-title">'+richText(heading[1])+'</b>':'')+richText(heading?heading[2]:step)+'</div></li>';
+ }).join("")+'</ol>';
 };
 
 const exerciseRichText=value=>{
@@ -120,7 +116,8 @@ const exerciseRichText=value=>{
    else if(formula.startsWith("\\(")&&formula.endsWith("\\)"))formula=formula.slice(2,-2);
    formula=formula.replace(/\\(exists|omega|nabla)(?=[A-Za-z])/g,"\\$1 ");
    formula=formula.replace(/((?:\\(?:vec|overrightarrow)\{[^}]+\}|\\operatorname\{proj\}_{[^}]+}\([^)]*\)|(?:u|v|w|e|q)(?:_?\{?[0-9]+\}?|[₀-₉])?))\s*=\s*\(([^(),]+),\s*([^(),]+)(?:,\s*([^(),]+))?\)/g,(_,v,a,b,c)=>v+"=\\begin{pmatrix}"+a.trim()+"\\\\"+b.trim()+(c?"\\\\"+c.trim():"")+"\\end{pmatrix}");
-   return display?"\\["+formula+"\\]":"\\("+formula+"\\)";
+   // La formule est échappée : un « < » ne doit jamais être lu comme une balise HTML.
+   return esc(display?"\\["+formula+"\\]":"\\("+formula+"\\)");
   }
   return mathifySegment(esc(part));
  }).join("").replace(/\*\*(.+?)\*\*/gs,"<strong>$1</strong>");

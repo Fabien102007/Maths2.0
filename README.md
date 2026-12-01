@@ -80,3 +80,7 @@ node --test tests/unit.test.cjs tests/account.test.cjs
 ```
 
 Parcours navigateur : servir le dépôt sur `localhost`, puis ouvrir `/tests/e2e.html` (refuse tout autre hôte ; l'IA est simulée). Ils ne sont pas lancés par la CI.
+
+## Contenus et MathEvo Proof
+
+`course-revisions.js` et `exercise-revisions.js` contiennent la version de référence des démonstrations, contre-exemples, difficultés et nouveaux exercices ; ils sont chargés après les données d’origine. `proof-flow.js` gère la retranscription et sa confirmation, `tutor.js` les consignes du tuteur. MathEvo Proof reste en **bêta non validée** : voir `tests/proof-cases/README.md`.

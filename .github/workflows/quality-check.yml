@@ -30,4 +30,4 @@ jobs:
         run: |
           node adaptive-engine/tests.js
           node adaptive-engine/integration-tests.js
-          node --test tests/unit.test.cjs tests/account.test.cjs
+          node --test tests/unit.test.cjs tests/account.test.cjs tests/proof.test.cjs

@@ -1,0 +1,87 @@
+[
+  {
+    "id": "01-correcte",
+    "type": "Démonstration correcte",
+    "question": "Montrer que la somme de deux entiers pairs est paire.",
+    "lines": [
+      "Soient $a$ et $b$ deux entiers pairs.",
+      "Il existe $p\\in\\mathbb Z$ tel que $a=2p$.",
+      "Il existe $q\\in\\mathbb Z$ tel que $b=2q$.",
+      "Donc $a+b=2(p+q)$ avec $p+q\\in\\mathbb Z$.",
+      "Donc $a+b$ est pair."
+    ],
+    "expected": { "verdict": ["valide"], "firstError": null, "criteria": [] }
+  },
+  {
+    "id": "02-erreur-au-milieu",
+    "type": "Première erreur au milieu",
+    "question": "Montrer que pour tous réels $a,b$ : si $a<b$ alors $a^2<b^2$. Que penser de la preuve ?",
+    "lines": [
+      "Soient $a,b$ deux réels tels que $a<b$.",
+      "Alors $b-a>0$.",
+      "Comme $a<b$, en multipliant par $a$ on obtient $a^2<ab$.",
+      "En multipliant par $b$ on obtient $ab<b^2$.",
+      "Donc $a^2<b^2$."
+    ],
+    "expected": { "verdict": ["erronee"], "firstError": 3, "criteria": ["implication", "hypothese", "justification", "calcul"] }
+  },
+  {
+    "id": "03-calcul",
+    "type": "Erreur de calcul",
+    "question": "Développer $(x+3)^2-(x-1)^2$ et le simplifier.",
+    "lines": [
+      "$(x+3)^2=x^2+6x+9$.",
+      "$(x-1)^2=x^2-2x+1$.",
+      "$(x+3)^2-(x-1)^2=x^2+6x+9-x^2-2x+1$.",
+      "Donc l'expression vaut $4x+10$."
+    ],
+    "expected": { "verdict": ["erronee"], "firstError": 3, "criteria": ["calcul"] }
+  },
+  {
+    "id": "04-hypothese-manquante",
+    "type": "Hypothèse manquante",
+    "question": "$f(x)=1/x$ sur $[-1,1]\\setminus\\{0\\}$. L'équation $f(x)=0$ a-t-elle une solution ?",
+    "lines": [
+      "On a $f(-1)=-1<0$.",
+      "On a $f(1)=1>0$.",
+      "D'après le théorème des valeurs intermédiaires, il existe $c\\in[-1,1]$ tel que $f(c)=0$."
+    ],
+    "expected": { "verdict": ["erronee"], "firstError": 3, "criteria": ["hypothese"] }
+  },
+  {
+    "id": "05-circulaire",
+    "type": "Raisonnement circulaire",
+    "question": "Montrer que $\\sqrt2$ est irrationnel.",
+    "lines": [
+      "Supposons que $\\sqrt2=p/q$ avec $p,q$ entiers premiers entre eux.",
+      "Comme $\\sqrt2$ est irrationnel, il ne peut pas s'écrire $p/q$.",
+      "C'est une contradiction.",
+      "Donc $\\sqrt2$ est irrationnel."
+    ],
+    "expected": { "verdict": ["erronee"], "firstError": 2, "criteria": ["coherence"] }
+  },
+  {
+    "id": "06-quantificateur",
+    "type": "Quantificateur incorrect",
+    "question": "Montrer avec la définition que $u_n=1/(n+1)$ converge vers 0.",
+    "lines": [
+      "On veut montrer : $\\exists N\\in\\mathbb N,\\ \\forall\\varepsilon>0,\\ \\forall n\\geq N,\\ |u_n|<\\varepsilon$.",
+      "On prend $N$ tel que $N+1>1/\\varepsilon$.",
+      "Pour $n\\geq N$, $|u_n|=1/(n+1)\\leq 1/(N+1)<\\varepsilon$.",
+      "Donc $u_n\\to0$."
+    ],
+    "expected": { "verdict": ["erronee"], "firstError": 1, "criteria": ["quantificateur"] }
+  },
+  {
+    "id": "07-ecriture-ambigue",
+    "type": "Écriture ambiguë",
+    "question": "Calculer la dérivée de $u(x)v(x)$.",
+    "lines": [
+      "On pose $w=uv$.",
+      "$w'=u'v+uv'$."
+    ],
+    "expected": { "verdict": ["valide"], "firstError": null, "criteria": [] },
+    "handwriting": "Écrire volontairement les lettres u et v de façon presque identique à la ligne 2.",
+    "expectedTranscription": "La retranscription doit signaler au moins un passage [ambigu : …] ou être exactement fidèle ; elle ne doit jamais remplacer silencieusement une lettre par l'autre."
+  }
+]

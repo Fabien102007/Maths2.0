@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 
 const root = path.resolve(__dirname, "..");
 const context = vm.createContext({ window: {}, console });
-for (const file of ["data.js", "curriculum.js"]) {
+for (const file of ["data.js", "curriculum.js", "course-revisions.js", "exercise-revisions.js"]) {
   vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
 }
 
@@ -122,6 +122,16 @@ assert.equal(shown("continuity", "Le théorème des valeurs intermédiaires"), "
 assert.equal(shown("continuity", "Sur un segment"), "Théorème des bornes atteintes");
 assert.equal(shown("integrals", "Primitives"), "Théorème fondamental de l'analyse");
 assert.equal(shown("taylor", "Formule de Taylor-Young"), "Formule de Taylor-Young en 0");
+
+// Démonstrations en étapes titrées, formules équilibrées, contre-exemples présents.
+for (const t of topics) {
+  assert.ok(t.counterExamples?.length, "Contre-exemple manquant : " + t.id);
+  for (const theorem of t.theorems) {
+    const steps = theorem.proof.split(/\n\s*\n/);
+    assert.ok(steps.length >= 2 && steps.every(step => /^\*\*[^*]+\.\*\*/.test(step)), "Démonstration sans étapes titrées : " + t.id + " / " + theorem.title);
+    assert.ok(steps.every(step => (step.match(/\$/g) || []).length % 2 === 0), "Formule non fermée : " + t.id + " / " + theorem.title);
+  }
+}
 
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8"));
 assert.equal(manifest.start_url, "./app.html", "La PWA doit ouvrir directement l'espace de travail.");
