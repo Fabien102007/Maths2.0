@@ -525,8 +525,37 @@ async function sendChat(){
    $("#tutorStatus").textContent="Mode aperçu gratuit : aucun appel IA, aucun crédit consommé.";
    return;
   }
-  const requestHeaders={"Content-Type":"application/json"};const authToken=window.Maths2Account?.accessToken;if(authToken)requestHeaders.Authorization="Bearer "+authToken;const res=await fetch(endpoint,{method:"POST",headers:requestHeaders,body:JSON.stringify({mode:activeMode,exercise:activeTutorContext?.type==="exercise"?activeTutorContext:null,context:activeTutorContext,messages:chatHistory.slice(-10),text:modes[activeMode]+(activeTutorContext?"\n\nContexte pédagogique : "+JSON.stringify(activeTutorContext)+". Adapte ton explication à ce cours ou à cet exercice, ainsi qu’au niveau indiqué.":"")+"\n\nConsignes de rigueur : annoncer les hypothèses avant chaque théorème ; vérifier toutes les hypothèses ; distinguer implication et équivalence ; justifier chaque calcul ; ne jamais inventer un résultat. Adapter le vocabulaire au niveau Terminale, L1 ou L2 indiqué par l’étudiant. Si le niveau n’est pas précisé et que cela change la méthode, demander une clarification. En cas d’incertitude, le signaler.\n\nDemande de l'étudiant : "+outgoing,image})});
-  const raw=await res.text();let data;try{data=JSON.parse(raw)}catch{throw new Error("Réponse non JSON du Worker (HTTP "+res.status+"). "+raw.slice(0,180))}if(!res.ok||!data.reply)throw new Error(data.error||"Worker HTTP "+res.status+" : réponse IA invalide.");$("#chatTyping")?.remove();addChat("assistant",String(data.reply));$("#tutorStatus").textContent="Réponse reçue.";
+  const contextAtSend=activeTutorContext;
+  const requestHeaders={"Content-Type":"application/json"};const authToken=window.Maths2Account?.accessToken;if(authToken)requestHeaders.Authorization="Bearer "+authToken;
+  const exerciseContext=["exercise","proof_review_exercise"].includes(contextAtSend?.type)?contextAtSend:null;
+  const reviewInstructions=contextAtSend?.type==="proof_review_exercise"?"\n\nRéponds sous forme de bilan pédagogique structuré avec les rubriques : BILAN GLOBAL ; ÉTAPES CORRECTES ; PREMIÈRE ERREUR OU ÉTAPE NON JUSTIFIÉE ; POURQUOI C’EST FAUX OU INSUFFISANT ; CORRECTION RIGOUREUSE ; ERREURS À ÉVITER ; TROIS PRIORITÉS DE TRAVAIL. Ne prétends pas lire une partie illisible. Distingue clairement faute mathématique, manque de justification et simple maladresse de rédaction.":contextAtSend?.type==="intelligent_exam"?"\n\nLe sujet doit être original, cohérent, autonome, sans ambiguïté et de longueur compatible avec 2 pages maximum. Ne donne pas le corrigé.":contextAtSend?.type==="colle"?"\n\nLe sujet doit être conforme à une colle de CPGE Sup/Spé : hypothèses explicites, questions progressives, une question de cours à démontrer, un exercice principal et une relance, sans corrigé.":contextAtSend?.type==="colle_correction"?"\n\nÉvalue la maîtrise des définitions, la rigueur, la qualité des justifications et la progression orale. Signale la première erreur et les trois axes de progrès.":"";
+  const requestText=modes[activeMode]+(contextAtSend?"\n\nContexte pédagogique : "+JSON.stringify(contextAtSend)+". Adapte ton explication à ce cours ou à cet exercice, ainsi qu’au niveau indiqué.":"")+reviewInstructions+"\n\nConsignes de rigueur : annoncer les hypothèses avant chaque théorème ; vérifier toutes les hypothèses ; distinguer implication et équivalence ; justifier chaque calcul ; ne jamais inventer un résultat. Adapter le vocabulaire au niveau Terminale, L1, L2, Sup ou Spé indiqué par l’étudiant. En cas d’incertitude, le signaler.\n\nDemande de l’étudiant : "+outgoing;
+  const res=await fetch(endpoint,{method:"POST",headers:requestHeaders,body:JSON.stringify({mode:activeMode,exercise:exerciseContext,context:contextAtSend,messages:chatHistory.slice(-10),text:requestText,image})});
+  const raw=await res.text();let data;try{data=JSON.parse(raw)}catch{throw new Error("Réponse non JSON du Worker (HTTP "+res.status+"). "+raw.slice(0,180))}
+  if(!res.ok||!data.reply)throw new Error(data.error||"Worker HTTP "+res.status+" : réponse IA invalide.");
+  const reply=String(data.reply);$("#chatTyping")?.remove();addChat("assistant",reply);$("#tutorStatus").textContent="Réponse reçue.";
+  if(contextAtSend?.type==="proof_review_exercise"){
+   state.proofReviews=Array.isArray(state.proofReviews)?state.proofReviews:[];
+   state.proofReviews.push({exerciseId:contextAtSend.exerciseId,topic:contextAtSend.topic,reply,createdAt:Date.now()});
+   if(state.proofReviews.length>40)state.proofReviews=state.proofReviews.slice(-40);
+   state.proofPriorities=state.proofPriorities||{};
+   state.proofPriorities[contextAtSend.topic]={active:true,createdAt:Date.now(),exerciseId:contextAtSend.exerciseId,summary:reply.slice(0,260)};
+   save();renderProofPriorities();
+  }
+  if(contextAtSend?.type==="intelligent_exam"){
+   state.activeExam={id:"exam-"+Date.now(),source:"ai",title:"Sujet généré · "+contextAtSend.level+" · "+contextAtSend.category,subjectText:reply,level:contextAtSend.level,category:contextAtSend.category,createdAt:Date.now()};
+   state.examDraft="";save();go("exams");renderExamView();
+  }
+  if(["intelligent_exam_correction","exam_photo_correction"].includes(contextAtSend?.type)){
+   state.activeExam=state.activeExam||{};state.activeExam.correction=reply;state.activeExam.correctionAt=Date.now();save();go("exams");renderExamView();
+  }
+  if(contextAtSend?.type==="colle"){
+   state.activeColle={id:"colle-"+Date.now(),level:contextAtSend.level,theme:contextAtSend.theme,duration:contextAtSend.duration,subject:reply,createdAt:Date.now()};
+   save();go("colles");renderColleView();
+  }
+  if(contextAtSend?.type==="colle_correction"){
+   state.activeColle=state.activeColle||{};state.activeColle.correction=reply;save();go("colles");renderColleView();
+  }
  }catch(err){const detail=String(err?.message||err||"Erreur inconnue");$("#chatTyping")?.remove();$("#tutorStatus").textContent="Échec du tuteur : "+detail;addChat("assistant","Je n'ai pas pu joindre le tuteur. Diagnostic : "+detail+". Si le message indique « Failed to fetch », il faut vérifier le déploiement, le DNS ou le CORS du Worker Cloudflare.")}
  finally{$("#sendChat").disabled=false;$("#chatComposer")?.classList.remove("is-sending")}
 }
