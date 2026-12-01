@@ -511,11 +511,18 @@ async function sendChat(){
  const modes={tutor:"Accompagne l'étudiant pas à pas. Ne donne pas immédiatement la solution. Pose une seule question utile à la fois et propose des indices progressifs.",concept:"Explique la notion de manière rigoureuse et progressive, avec définition, intuition, exemple et pièges classiques.",exam:"Agis comme un examinateur exigeant. Pose une question à la fois, n'aide pas spontanément et évalue précisément la réponse.",proof_review:"Analyse la démonstration manuscrite : repère la première étape fausse ou non justifiée, distingue le correct de l'incorrect et propose une question pour débloquer."};
  try{
   if(DEMO_TUTOR){
-   await new Promise(resolve=>setTimeout(resolve,650));
+   await new Promise(resolve=>setTimeout(resolve,450));
+   const demoContext=activeTutorContext;
    const demoReply=activeMode==="proof_review"
     ? (image
-      ? "**Aperçu MathEvo Proof — simulation locale**\n\n**1. Lecture de la copie**\nDans la version réelle, l’image serait transcrite en étapes mathématiques. Ici, aucune analyse de l’image n’est effectuée.\n\n**2. Diagnostic pédagogique**\nExemple : une implication semble utilisée sans vérifier toutes les hypothèses du théorème invoqué.\n\n**3. Indice progressif**\nReprends la ligne concernée et écris explicitement les hypothèses qui permettent de passer à l’étape suivante.\n\n**4. Suite du parcours**\nLa vraie version identifiera la première ligne incorrecte, expliquera pourquoi elle pose problème et proposera un indice avant de révéler la correction complète.\n\n*Mode aperçu : réponse prédéfinie, aucun appel IA et aucun crédit consommé.*"
-      : "**Aperçu MathEvo Proof — simulation locale**\n\nColle une démonstration ou joins une photo pour parcourir l’interface. La vraie version analysera chaque ligne, vérifiera les hypothèses et quantificateurs, repérera la première erreur logique, puis proposera des indices progressifs.\n\n*Cette réponse est un exemple prédéfini : aucun raisonnement IA n’a été exécuté.*")
+      ? "**Aperçu MathEvo Proof — simulation locale**\n\n**1. Lecture de la copie**\nDans la version réelle, l’image serait transcrite en étapes mathématiques. Ici, aucune analyse de l’image n’est effectuée.\n\n**2. Diagnostic pédagogique**\nExemple : une implication semble utilisée sans vérifier toutes les hypothèses du théorème invoqué.\n\n**3. Indice progressif**\nReprends la ligne concernée et écris explicitement les hypothèses qui permettent de passer à l’étape suivante.\n\n*Exemple simulé : aucune copie n’a été lue ni évaluée. Aucun appel IA, aucun crédit consommé.*"
+      : "**Aperçu MathEvo Proof — simulation locale**\n\nColle une démonstration ou joins une photo pour parcourir l’interface. La vraie version analysera chaque ligne, vérifiera les hypothèses et quantificateurs, repérera la première erreur logique, puis proposera des indices progressifs.\n\n*Exemple simulé : aucun raisonnement IA n’a été exécuté.*")
+    : demoContext?.type==="intelligent_exam"
+      ? "**Aperçu des examens — simulation locale**\n\nUn sujet exemple va apparaître dans l’onglet Examens. Il est fixe et sert uniquement à tester l’affichage : il n’a pas été généré ni vérifié par une IA.\n\n*Aucun appel IA, aucun crédit consommé.*"
+    : demoContext?.type==="colle"
+      ? "**Aperçu des colles — simulation locale**\n\nUne colle exemple va apparaître dans l’onglet Colles. Elle sert à tester le parcours et la mise en page ; elle ne constitue pas un sujet de concours relu ni validé.\n\n*Aucun appel IA, aucun crédit consommé.*"
+    : ["intelligent_exam_correction","exam_photo_correction","colle_correction"].includes(demoContext?.type)
+      ? "**Aperçu de correction — simulation locale**\n\nLa vraie version analysera ta copie, attribuera les points, localisera la première erreur et proposera les corrections et priorités. Ici, ta copie et ta photo ne sont pas lues ni notées.\n\n*Aucune analyse réelle, aucun appel IA, aucun crédit consommé.*"
     : activeMode==="concept"
       ? "**Aperçu du tuteur — simulation locale**\n\nUne explication réelle suivra ce plan : définition précise, intuition, exemple détaillé, démonstration si nécessaire, puis pièges classiques.\n\n*Réponse simulée : aucun appel IA.*"
       : activeMode==="exam"
@@ -524,6 +531,14 @@ async function sendChat(){
    $("#chatTyping")?.remove();
    addChat("assistant",demoReply);
    $("#tutorStatus").textContent="Mode aperçu gratuit : aucun appel IA, aucun crédit consommé.";
+   if(demoContext?.type==="intelligent_exam"){
+    state.activeExam={id:"demo-exam-"+Date.now(),source:"demo",title:"Exemple simulé · "+(demoContext.level||"L1")+" · "+(demoContext.category||"Mixte"),level:demoContext.level||"L1",category:demoContext.category||"Mixte",createdAt:Date.now(),subjectText:"# EXEMPLE SIMULÉ — SUJET DE MATHÉMATIQUES\n\n**Consigne :** ce sujet fixe sert uniquement à tester l’interface MathEvo. Il n’a pas été généré ni relu par une IA.\n\n## Exercice 1 — Analyse (8 points)\nSoit la suite définie par \\(u_n=\\frac{n}{n+1}\\).\n1. Montrer que \\(0\\leq u_n<1\\).\n2. Étudier le sens de variation de \\((u_n)\\).\n3. Déterminer sa limite. Justifier chaque étape.\n\n## Exercice 2 — Algèbre (6 points)\nSoit \\(A=\\begin{pmatrix}1&2\\\\0&3\\end{pmatrix}\\). Calculer son déterminant et déterminer ses valeurs propres.\n\n## Exercice 3 — Raisonnement (6 points)\nÉnoncer précisément le théorème des valeurs intermédiaires, puis expliquer pourquoi chacune de ses hypothèses est nécessaire dans un exemple simple.\n\n**Barème indicatif :** 20 points.\n\n*Exemple de démonstration uniquement : ne pas utiliser ce sujet comme annale officielle.*"};
+    state.examDraft="";save();go("exams");renderExamView();
+   }
+   if(demoContext?.type==="colle"){
+    state.activeColle={id:"demo-colle-"+Date.now(),source:"demo",level:demoContext.level||"Sup",theme:demoContext.theme||"Mixte",duration:demoContext.duration||20,createdAt:Date.now(),subject:"**EXEMPLE SIMULÉ — COLLE DE MATHÉMATIQUES**\n\nCe sujet fixe sert uniquement à tester le parcours MathEvo. Il n’a pas été généré ni validé par un professeur.\n\n**1. Question de cours (5 min)**\nÉnoncer et démontrer le théorème de convergence des suites croissantes et majorées. Préciser le rôle de la propriété de la borne supérieure de \\(\\mathbb R\\).\n\n**2. Exercice (10–15 min)**\nSoit \\(u_0\\in[0,1]\\) et \\(u_{n+1}=\\frac{1+u_n}{2}\\).\n(a) Montrer que l’intervalle \\[0,1\\] est stable.\n(b) Étudier le sens de variation de la suite.\n(c) Justifier sa convergence puis déterminer sa limite.\n\n**3. Relance**\nQue devient le raisonnement si l’on remplace \\(u_0\\in[0,1]\\) par une condition initiale quelconque ? Préciser les étapes à reprendre.\n\n*Sujet d’exemple : à vérifier et adapter au programme de la classe.*"};
+    save();go("colles");renderColleView();
+   }
    return;
   }
   const contextAtSend=activeTutorContext;
@@ -672,12 +687,12 @@ function setActiveExamSubject(payload){
  save();renderExamView();toast("Sujet prêt dans MathEvo.");
 }
 function renderExamView(){
- const preview=$("#examSubjectPreview");if(preview){preview.hidden=!state.activeExam;preview.innerHTML=state.activeExam?'<div class="exam-preview-head"><b>'+esc(state.activeExam.title||"Sujet actif")+'</b><small>'+esc(state.activeExam.source==="ai"?"Sujet généré par IA":(state.activeExam.pageCount||1)+" page(s) importée(s)")+'</small></div>'+(state.activeExam.subjectImage?'<img alt="Sujet importé" src="'+state.activeExam.subjectImage+'">':"")+(state.activeExam.subjectText?'<div class="exam-generated-content">'+richText(state.activeExam.subjectText)+'</div>':"")+(state.activeExam.correction?'<details class="exam-correction"><summary>Voir le bilan et la correction IA</summary><div>'+richText(state.activeExam.correction)+'</div></details>':''):'<p class="subtle">Aucun sujet actif. Importe un sujet ou génère un examen blanc ci-dessus.</p>';if(state.activeExam?.subjectText)typeset(preview);}
+ const preview=$("#examSubjectPreview");if(preview){preview.hidden=!state.activeExam;preview.innerHTML=state.activeExam?'<div class="exam-preview-head"><b>'+esc(state.activeExam.title||"Sujet actif")+'</b><small>'+esc(state.activeExam.source==="demo"?"Exemple simulé · aucun appel IA":state.activeExam.source==="ai"?"Sujet généré par IA":(state.activeExam.pageCount||1)+" page(s) importée(s)")+'</small></div>'+(state.activeExam.subjectImage?'<img alt="Sujet importé" src="'+state.activeExam.subjectImage+'">':"")+(state.activeExam.subjectText?'<div class="exam-generated-content">'+richText(state.activeExam.subjectText)+'</div>':"")+(state.activeExam.correction?'<details class="exam-correction"><summary>Voir le bilan et la correction IA</summary><div>'+richText(state.activeExam.correction)+'</div></details>':''):'<p class="subtle">Aucun sujet actif. Importe un sujet ou génère un examen blanc ci-dessus.</p>';if(state.activeExam?.subjectText)typeset(preview);}
  const answer=$("#examAnswer");if(answer)answer.value=state.examDraft||"";
  if($("#examNotebook"))renderNotebook("examNotebook","exam:"+(state.activeExam?.id||"draft"));
 }
 function renderColleView(){
- const host=$("#colleSubject");if(host){host.hidden=!state.activeColle;host.innerHTML=state.activeColle?'<div class="eyebrow">SUJET DE COLLE · '+esc(state.activeColle.level||"Sup")+'</div><div>'+richText(state.activeColle.subject||"")+'</div>'+(state.activeColle.correction?'<details class="exam-correction"><summary>Voir l’analyse</summary><div>'+richText(state.activeColle.correction)+'</div></details>':''):'<p class="subtle">Génère un sujet pour afficher ta prochaine colle.</p>';typeset(host);}
+ const host=$("#colleSubject");if(host){host.hidden=!state.activeColle;host.innerHTML=state.activeColle?'<div class="eyebrow">SUJET DE COLLE · '+esc(state.activeColle.level||"Sup")+(state.activeColle.source==="demo"?" · EXEMPLE SIMULÉ":"")+'</div><div>'+richText(state.activeColle.subject||"")+'</div>'+(state.activeColle.correction?'<details class="exam-correction"><summary>Voir l’analyse</summary><div>'+richText(state.activeColle.correction)+'</div></details>':''):'<p class="subtle">Génère un sujet pour afficher ta prochaine colle.</p>';typeset(host);}
  if($("#colleNotebook"))renderNotebook("colleNotebook","colle:"+(state.activeColle?.id||"draft"));
  if($("#colleAnswer"))$("#colleAnswer").value=state.colleDraft||"";
 }
