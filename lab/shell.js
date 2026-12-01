@@ -148,12 +148,13 @@
         '<button type="button" class="btn ghost" id="labReset">Réinitialiser l’expérience</button></div></aside></div>' +
         '<div class="lab-below"><section class="panel"><div class="eyebrow">CALCULS EN DIRECT</div><div id="labInfo"></div></section>' +
         '<section class="panel lab-guide"><div class="eyebrow">À TOI DE CHERCHER</div><p class="lab-question">' + esc(experience.question) + '</p><details><summary>Voir l’idée clé</summary><p>' + esc(experience.insight) + '</p></details></section></div>' +
-        (experience.video ? '<section class="panel lab-video"><div class="eyebrow">ANIMATION MANIM</div><video controls preload="none" playsinline><source src="' + esc(experience.video) + '" type="video/mp4"></video></section>' : "");
+        (experience.video ? '<section class="panel lab-video">' + root.MathEvoVideos.markup(experience.video) + '</section>' : "");
       canvas = $("#labGraph");
       const hooks = { changed: fromHandle => { if (fromHandle) refresh(true); else if (!frame) frame = requestAnimationFrame(draw); }, handles };
       plot = experience.three ? Plot3D(canvas, hooks) : Plot2D(canvas, hooks);
       applyView();
       typeset($(".lab-guide"));
+      if ($(".lab-video")) typeset($(".lab-video"));
       $("#labBack").onclick = catalogue;
       $("#labReset").onclick = () => open(id);
       host.querySelectorAll("[data-view-action]").forEach(button => button.onclick = () => view(button.dataset.viewAction));

@@ -8,7 +8,7 @@
   <title>MathEvo — Maîtriser les mathématiques</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=20261201-p5">
+  <link rel="stylesheet" href="style.css?v=20261202-v1">
   <script>window.MATHS4_AI_ENDPOINT="https://shiny-credit-68ac.freitasaguiarfabien.workers.dev/api/tutor";</script>
   <script>
 window.MathJax = {
@@ -47,7 +47,6 @@ window.__mathJaxReady = new Promise(resolve => {
       <button class="nav-link" data-view="exercises"><span>⌘</span> Exercices</button>
       <button class="nav-link" data-view="tutor"><span>✳</span> Tuteur IA</button>
       <button class="nav-link" data-view="visuals"><span>⌁</span> Laboratoire visuel</button>
-      <button class="nav-link" data-view="animations"><span>▶</span> Animations Manim</button>
       <button class="nav-link" data-view="review"><span>⟳</span> Révisions</button>
       <button class="nav-link" data-view="progress"><span>▥</span> Progression</button>
     </nav>
@@ -176,44 +175,6 @@ window.__mathJaxReady = new Promise(resolve => {
       <div class="page-intro"><div class="eyebrow">LABORATOIRE VISUEL</div><h1>Manipuler pour comprendre</h1><p>Fais une prédiction, déplace les objets, puis vérifie avec les calculs affichés. Un dessin suggère ; une démonstration conclut.</p></div>
       <div id="labRoot" class="lab-root"><p class="subtle">Chargement du labo…</p></div>
     </section>
-    <section class="view" id="view-animations">
-      <div class="page-intro"><div class="eyebrow">STUDIO VISUEL · MANIM</div><h1>Animations mathématiques</h1><p>Des visualisations cinématiques haute résolution pour rendre visibles les mécanismes derrière les formules. Choisis une expérience, observe, puis relie le mouvement au raisonnement.</p></div>
-      <div class="manim-library-layout">
-        <div class="manim-library-grid">
-          <button class="manim-card active" type="button" data-manim="euler">
-            <span class="manim-card-kicker">ALGÈBRE · NOMBRES COMPLEXES</span><strong>Exponentielle complexe</strong><span class="manim-card-formula">e^{i\theta}=\cos\theta+i\sin\theta</span><small>Du cercle unité à l'hélice : rotation, projections et module constant.</small><i>Explorer l'animation →</i>
-          </button>
-          <button class="manim-card" type="button" data-manim="derivative">
-            <span class="manim-card-kicker">ANALYSE · DÉRIVATION</span><strong>De la sécante à la tangente</strong><span class="manim-card-formula">f'(a)=\lim_{h\to0}\frac{f(a+h)-f(a)}h</span><small>Regarde le taux de variation moyen devenir une pente instantanée.</small><i>Explorer l'animation →</i>
-          </button>
-          <button class="manim-card" type="button" data-manim="fourier">
-            <span class="manim-card-kicker">ANALYSE · SÉRIES</span><strong>La naissance d'un signal</strong><span class="manim-card-formula">S_N(x)=\sum_{n=0}^{N-1}\frac{\sin((2n+1)x)}{2n+1}</span><small>Les harmoniques s'additionnent et reconstruisent progressivement un signal carré.</small><i>Explorer l'animation →</i>
-          </button>
-          <button class="manim-card" type="button" data-manim="integral">
-            <span class="manim-card-kicker">ANALYSE · INTÉGRATION</span><strong>Approcher l'aire</strong><span class="manim-card-formula">\int_0^b x^2\,dx</span><small>Les rectangles de Riemann se raffinent jusqu'à l'aire sous la courbe.</small><i>Explorer l'animation →</i>
-          </button>
-          <button class="manim-card" type="button" data-manim="epsilon">
-            <span class="manim-card-kicker">ANALYSE · CONVERGENCE</span><strong>La définition ε-N</strong><span class="manim-card-formula">∀ε&gt;0, ∃N, n≥N ⇒ |uₙ−ℓ|&lt;ε</span><small>Visualise le rang à partir duquel tous les termes restent dans le voisinage de la limite.</small><i>Explorer l'animation →</i>
-          </button>
-          <button class="manim-card" type="button" data-manim="gram">
-            <span class="manim-card-kicker">ALGÈBRE · ORTHOGONALISATION</span><strong>Gram–Schmidt en géométrie</strong><span class="manim-card-formula">v₂ = projᵥ₁(v₂) + w₂</span><small>Observe la projection parallèle et le résidu orthogonal qui construit le nouveau vecteur.</small><i>Explorer l'animation →</i>
-          </button>
-        </div>
-        <article class="manim-viewer panel">
-          <div class="manim-viewer-head"><div><div class="eyebrow" id="manimActiveKicker">ALGÈBRE · NOMBRES COMPLEXES</div><h2 id="manimActiveTitle">Exponentielle complexe</h2></div><span class="manim-quality">EXPÉRIENCES MANIM</span></div>
-          <div class="manim-stage">
-            <video id="manimVideo" class="manim-video" controls playsinline preload="metadata">
-              <source src="assets/manim/euler_helix.mp4" type="video/mp4">
-            </video>
-          </div>
-          <div class="manim-playback"><span>Vitesse de lecture</span><div><button type="button" data-manim-rate="0.5">0,5×</button><button type="button" data-manim-rate="0.75">0,75×</button><button type="button" data-manim-rate="1" class="active">1×</button><button type="button" data-manim-rate="1.25">1,25×</button></div></div>
-          <div class="manim-viewer-equation" id="manimActiveEquation">\\(e^{i\\theta}=\\cos\\theta+i\\sin\\theta\\)</div>
-          <p class="manim-viewer-description" id="manimActiveDescription">Le mouvement sur le cercle unité donne les parties réelle et imaginaire. L'ajout du temps comme troisième coordonnée transforme la rotation en hélice.</p>
-          <div class="manim-viewer-footer"><span>Lecture vidéo adaptative · commandes natives du lecteur</span><span>Conçue pour observer les étapes, pas seulement le résultat.</span></div>
-        </article>
-      </div>
-    </section>
-
     <section class="view" id="view-review">
       <div class="page-intro"><div class="eyebrow">ENTRAÎNEMENT ET MÉMORISATION</div><h1>Révisions</h1><p>Choisis un domaine, puis ton niveau. Travaille tes automatismes ou consolide les définitions et résultats essentiels.</p></div>
       <div id="reviewThemes" class="course-themes">
@@ -314,8 +275,9 @@ window.__mathJaxReady = new Promise(resolve => {
   <script defer src="tutor.js?v=20261201-p3"></script>
   <script defer src="proof-flow.js?v=20261201-p3"></script>
   <script defer src="math-render.js?v=20261201-p3"></script>
-  <script defer src="lab-loader.js?v=20261201-p4"></script>
-  <script defer src="app.js?v=20261201-p5"></script>
+  <script defer src="videos.js?v=20261202-v1"></script>
+  <script defer src="lab-loader.js?v=20261202-v1"></script>
+  <script defer src="app.js?v=20261202-v1"></script>
   <script defer src="account.js?v=20261201-p2"></script>
 
 <div class="theme-modal-backdrop" id="themeModal" hidden>

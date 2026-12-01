@@ -78,7 +78,7 @@
     await test("démarrage sans erreur", async () => { await boot(); check(view() === "home", "vue " + view()); check(q("#dailyTitle").textContent.length > 5, "recommandation vide"); });
 
     await test("navigation : toutes les vues et adresse à jour", async () => {
-      for (const name of ["courses", "exercises", "tutor", "visuals", "animations", "review", "progress", "home"]) {
+      for (const name of ["courses", "exercises", "tutor", "visuals", "review", "progress", "home"]) {
         await nav(name); check(view() === name, name + " non affichée"); check(w.location.hash === "#" + name, "adresse " + w.location.hash);
       }
     });
@@ -496,6 +496,41 @@
       check(view() === "visuals" && w.MathEvoLabInstance.current?.id === "limit", "expérience ouverte : " + w.MathEvoLabInstance?.current?.id);
     });
 
+    await test("vidéos : l'onglet Animations a disparu et l'ancien lien mène au labo", async () => {
+      await boot("#animations"); check(!q('.nav-link[data-view="animations"]') && !q("#view-animations"), "ancienne page présente");
+      check(view() === "visuals", "ancien lien : " + view());
+    });
+    await test("vidéos : chacune des 7 expériences concernées affiche la sienne, lisible", async () => {
+      await boot(); await openLab(); const expected = { sequence: "epsilon_n", derivative: "derivative_tangent", integral: "riemann", complex3d: "euler", fourier: "fourier", schmidt: "gram", diagonalization: "diagonalization" };
+      const problems = [];
+      for (const item of lab.list()) {
+        lab.open(item.id); const source = q(".lab-video source")?.getAttribute("src") || "";
+        if (!expected[item.id]) { if (source) problems.push(item.id + " : vidéo inattendue"); continue; }
+        if (!source.includes(expected[item.id])) { problems.push(item.id + " : " + source); continue; }
+        const video = q(".lab-video video"); if (video.preload !== "none") problems.push(item.id + " : chargement anticipé");
+        video.preload = "metadata"; video.load();
+        for (let n = 0; n < 60 && !video.duration; n++) await wait(100);
+        if (!(video.duration > 5) || !video.videoWidth) problems.push(item.id + " : vidéo illisible");
+        await wait(200); if (q(".lab-video mjx-merror, .lab-video [data-mjx-error]") || !q(".lab-video mjx-container")) problems.push(item.id + " : formule non composée");
+      }
+      check(!problems.length, problems.join(" ; "));
+    });
+    await test("vidéos : dans les bons cours, avec vitesse réglable et pause en quittant", async () => {
+      await boot(); const links = w.MathEvoVideos.BY_TOPIC, problems = [];
+      for (const t of w.TOPICS) {
+        await nav("courses"); const search = q("#courseSearch"); search.value = t.title; search.dispatchEvent(new w.Event("input")); await wait(60);
+        q('[data-topic="' + t.id + '"]').click(); await wait(links[t.id] ? 500 : 80);
+        const found = q("#courseDetail .video-block")?.dataset.video;
+        if (found !== links[t.id]) problems.push(t.id + " : " + found + " au lieu de " + links[t.id]);
+        if (found && (q("#courseDetail .course-video mjx-merror") || !q("#courseDetail .course-video .video-equation mjx-container"))) problems.push(t.id + " : formule");
+      }
+      check(!problems.length, problems.join(" ; "));
+      const input = q("#courseSearch"); input.value = "Dérivation"; input.dispatchEvent(new w.Event("input")); await wait(100); q('[data-topic="derivative"]').click(); await wait(500);
+      const video = q("#courseDetail video"); q('#courseDetail [data-video-rate="0.5"]').click(); check(video.playbackRate === 0.5, "vitesse inchangée");
+      video.preload = "auto"; video.load(); for (let n = 0; n < 60 && video.readyState < 2; n++) await wait(100);
+      check(video.playbackRate === 0.5, "vitesse perdue au chargement"); video.muted = true; await video.play(); await wait(300); check(!video.paused, "lecture impossible");
+      await nav("home"); await wait(200); check(video.paused, "lecture non interrompue");
+    });
     await test("révisions : une carte mémoire se retourne et s'évalue", async () => {
       await nav("review"); q('[data-review-category="Analyse"]').click(); await wait(150); q('[data-review-level="L1"]').click(); await wait(150);
       q('[data-review-mode="memorisation"]').click(); await wait(300); const before = state().reviewCount || 0;
@@ -513,7 +548,7 @@
       await test("affichage " + width + " px : aucune vue ne déborde", async () => {
         await boot("", width); const wide = [];
         const measure = name => { const extra = d.documentElement.scrollWidth - d.documentElement.clientWidth; if (extra > 1) wide.push(name + " +" + extra); };
-        for (const name of ["home", "courses", "exercises", "tutor", "visuals", "animations", "review", "progress"]) { await nav(name); await wait(250); measure(name); }
+        for (const name of ["home", "courses", "exercises", "tutor", "visuals", "review", "progress"]) { await nav(name); await wait(250); measure(name); }
         for (const name of ["exams", "colles"]) { w.location.hash = name; await wait(500); check(view() === name, name); measure(name); }
         await openExercise(); q("#solutionBtn").click(); await wait(600); measure("correction");
         check(!wide.length, wide.join(", "));

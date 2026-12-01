@@ -276,7 +276,7 @@
     id: "diagonalization", category: "Algèbre", level: "L1", chapter: "Réduction", title: "Diagonalisation : A = P D P⁻¹",
     desc: "Décompose l'action de A en trois étapes, observe les puissances et compare les invariants de matrices semblables.",
     state: () => ({ x: [1, 1.5] }),
-    video: "assets/manim/diagonalization_journey.mp4",
+    video: "diagonalization",
     controls: [
       matrixControl([2, 1, 1, 2]),
       { key: "step", type: "range", label: "Étapes : P⁻¹, puis D, puis P", min: 0, max: 3, step: 0.02, value: 0, animate: true, duration: 9, format: v => v === 0 ? "départ" : v <= 1 ? "P⁻¹" : v <= 2 ? "D" : "P" },
@@ -345,7 +345,7 @@
   });
 
   add({
-    id: "schmidt", category: "Algèbre", level: "L1", chapter: "Espaces euclidiens", title: "Gram-Schmidt, étape par étape",
+    id: "schmidt", video: "gram", category: "Algèbre", level: "L1", chapter: "Espaces euclidiens", title: "Gram-Schmidt, étape par étape",
     desc: "Normalise v₁, retire à v₂ sa projection, puis normalise le reste.",
     state: () => ({ v1: [2.5, 0.5], v2: [1.5, 2.5] }),
     controls: [

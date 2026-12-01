@@ -11,7 +11,7 @@
 
   /* ---------- Suites ---------- */
   add({
-    id: "sequence", category: "Analyse", level: "Terminale", chapter: "Suites et limites", title: "Convergence d'une suite : le défi ε-N",
+    id: "sequence", video: "epsilon", category: "Analyse", level: "Terminale", chapter: "Suites et limites", title: "Convergence d'une suite : le défi ε-N",
     desc: "Fixe la précision ε, puis cherche un rang N à partir duquel tous les termes restent dans la bande.",
     controls: [
       { key: "kind", type: "select", label: "Suite", value: "inverse", options: options(M.SEQUENCES), resetView: true },
@@ -121,7 +121,7 @@
 
   /* ---------- Dérivée et approximation affine ---------- */
   add({
-    id: "derivative", category: "Analyse", level: "Terminale", chapter: "Continuité et dérivation", title: "Sécante, tangente et approximation affine",
+    id: "derivative", video: "derivative", category: "Analyse", level: "Terminale", chapter: "Continuité et dérivation", title: "Sécante, tangente et approximation affine",
     desc: "Déplace le point a, fais tendre h vers 0, puis zoome : une fonction dérivable ressemble à sa tangente.",
     controls: [
       { key: "kind", type: "select", label: "Fonction", value: "square", options: curveOptions, resetView: true },
@@ -170,7 +170,7 @@
   /* ---------- Intégrales et sommes de Riemann ---------- */
   const METHODS = [["left", "Rectangles à gauche"], ["right", "Rectangles à droite"], ["midpoint", "Points milieux"], ["trapezoid", "Trapèzes"]];
   add({
-    id: "integral", category: "Analyse", level: "Terminale", chapter: "Intégration", title: "Intégrale et sommes de Riemann",
+    id: "integral", video: "integral", category: "Analyse", level: "Terminale", chapter: "Intégration", title: "Intégrale et sommes de Riemann",
     desc: "Déplace les bornes, change de méthode et compare la vitesse à laquelle l'erreur diminue.",
     controls: [
       { key: "kind", type: "select", label: "Fonction", value: "square", options: curveOptions, resetView: true },
@@ -320,7 +320,7 @@
     return worst;
   }
   add({
-    id: "fourier", category: "Analyse", level: "Approfondissement", chapter: "Séries", title: "Suites et séries de fonctions : convergence uniforme",
+    id: "fourier", video: "fourier", category: "Analyse", level: "Approfondissement", chapter: "Séries", title: "Suites et séries de fonctions : convergence uniforme",
     desc: "Compare convergence en chaque point et convergence uniforme : série de Fourier, xⁿ et série de l'exponentielle.",
     controls: [
       { key: "kind", type: "select", label: "Famille", value: "fourier", options: [["fourier", "Fourier : signal carré"], ["powers", "xⁿ sur [0, 1]"], ["exponential", "Σ xᵏ/k! sur [−A, A]"]], resetView: true },
@@ -532,7 +532,7 @@
 
   /* ---------- Hélice complexe ---------- */
   add({
-    id: "complex3d", category: "Analyse", level: "Terminale", chapter: "Nombres complexes", title: "Exponentielle complexe : rotation et hélice", three: true,
+    id: "complex3d", video: "euler", category: "Analyse", level: "Terminale", chapter: "Nombres complexes", title: "Exponentielle complexe : rotation et hélice", three: true,
     desc: "Le point e^{iωt} tourne ; déroulé selon le temps, il dessine une hélice dont les ombres sont cos et sin.",
     controls: [
       { key: "omega", type: "range", label: "Vitesse angulaire ω", min: -3, max: 3, step: 0.1, value: 1.5 },

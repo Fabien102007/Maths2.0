@@ -71,7 +71,7 @@ for (const file of htmlFiles) {
   }
 }
 
-const modules = ["app.js", "math-render.js", "lab-loader.js"];
+const modules = ["app.js", "math-render.js", "videos.js", "lab-loader.js"];
 const appScript = modules.map(name => fs.readFileSync(path.join(root, name), "utf8")).join("\n");
 assert.ok(appScript.includes("async function sendChat(){"), "Le tuteur doit conserver son gestionnaire de requête asynchrone.");
 assert.ok(appScript.includes("function openTutorWithContext(message,context=null){"), "Les cours et exercices doivent pouvoir ouvrir le tuteur contextuel.");
@@ -98,7 +98,7 @@ for (const copy of ["app-notebook-tools.js", "style-notebook-tools.css", "ai-con
   assert.ok(!fs.existsSync(path.join(root, copy)), copy + " : fichier en double ou inutilisé.");
 }
 const appHtml = fs.readFileSync(path.join(root, "app.html"), "utf8");
-const order = ["adaptive-engine/params.js", "adaptive-engine/graph.js", "adaptive-engine/engine.js", "adaptive-engine/mathevo-adapter.js", "adaptive-engine/proof.js", "adaptive-ui.js", "store.js", "math-render.js", "lab-loader.js", "app.js", "account.js"].map(name => appHtml.indexOf('src="' + name + "?"));
+const order = ["adaptive-engine/params.js", "adaptive-engine/graph.js", "adaptive-engine/engine.js", "adaptive-engine/mathevo-adapter.js", "adaptive-engine/proof.js", "adaptive-ui.js", "store.js", "math-render.js", "videos.js", "lab-loader.js", "app.js", "account.js"].map(name => appHtml.indexOf('src="' + name + "?"));
 assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), "app.html : scripts absents ou mal ordonnés.");
 const ids = [...appHtml.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
 assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), [], "app.html : identifiants dupliqués.");
@@ -148,9 +148,15 @@ const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifes
 assert.equal(manifest.start_url, "./app.html", "La PWA doit ouvrir directement l'espace de travail.");
 assert.ok(fs.existsSync(path.join(root, manifest.start_url.replace(/^\.\//, ""))), "URL de démarrage PWA absente.");
 
-for (const video of ["euler_helix.mp4", "derivative_tangent.mp4", "fourier_square.mp4", "riemann_integral.mp4", "epsilon_n_convergence.mp4", "gram_schmidt_geometry.mp4"]) {
-  assert.ok(fs.existsSync(path.join(root, "assets", "manim", video)), "Vidéo Manim manquante : " + video);
+// Chaque vidéo existe, est visible dans le labo, et chaque lien depuis un cours ou une expérience est valide.
+const videos = require(path.join(root, "videos.js"));
+for (const key of Object.keys(videos.VIDEOS)) {
+  assert.ok(fs.existsSync(path.join(root, videos.src(key))), "Vidéo Manim manquante : " + videos.src(key));
+  assert.ok(experiences.some(e => e.video === key), "Vidéo absente du labo : " + key);
 }
+for (const e of experiences) if (e.video) assert.ok(videos.VIDEOS[e.video], "Vidéo inconnue dans le labo : " + e.video);
+for (const [topicId, key] of Object.entries(videos.BY_TOPIC)) assert.ok(topicIds.has(topicId) && videos.VIDEOS[key], "Lien cours → vidéo invalide : " + topicId);
+assert.ok(!appHtml.includes("view-animations") && !appHtml.includes('data-view="animations"'), "L'ancienne page Animations ne doit pas réapparaître.");
 
 console.log("Mathevo quality gate: OK");
 console.log(topics.length + " notions · " + exercises.length + " exercices · " + flashcards.length + " flashcards");

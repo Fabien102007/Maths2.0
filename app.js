@@ -137,15 +137,16 @@ function animateContent(el){
  el.classList.add("content-enter");
 }
 function closeMobileSidebar(){const sidebar=$("#sidebar"),backdrop=$("#sidebarBackdrop");sidebar?.classList.remove("open");backdrop?.classList.remove("visible");document.body.classList.remove("sidebar-open");}
-const VIEWS=["home","courses","exercises","exams","colles","tutor","visuals","animations","presentation","review","progress"];
-const viewFromHash=()=>{const name=location.hash.slice(1);return VIEWS.includes(name)&&document.getElementById("view-"+name)?name:null;};
+const VIEWS=["home","courses","exercises","exams","colles","tutor","visuals","presentation","review","progress"];
+// Les anciens liens vers la page « Animations » mènent au labo, où se trouvent maintenant les vidéos.
+const viewFromHash=()=>{const hash=location.hash.slice(1),name=hash==="animations"?"visuals":hash;return VIEWS.includes(name)&&document.getElementById("view-"+name)?name:null;};
 function go(view,options){
  flushPending();
  if(options?.history!==false&&viewFromHash()!==view)history[options?.replace?"replaceState":"pushState"]({view},"",location.pathname+location.search+"#"+view);
  const studySubview=["exams","colles"].includes(view);
  $$(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+view));
  $$(".nav-link").forEach(b=>b.classList.toggle("active",b.dataset.view===view||(studySubview&&b.dataset.view==="exercises")));
- $("#crumb").textContent=({home:"Vue d'ensemble",courses:"Cours",exercises:"Exercices",exams:"Exercices · Examens",colles:"Exercices · Colles",tutor:"Tuteur IA",visuals:"Laboratoire visuel",animations:"Animations Manim",presentation:"Découvrir MathEvo",review:"Révisions",progress:"Progression"})[view]||view;
+ $("#crumb").textContent=({home:"Vue d'ensemble",courses:"Cours",exercises:"Exercices",exams:"Exercices · Examens",colles:"Exercices · Colles",tutor:"Tuteur IA",visuals:"Laboratoire visuel",presentation:"Découvrir MathEvo",review:"Révisions",progress:"Progression"})[view]||view;
  closeMobileSidebar();
  if(view==="courses")renderCourses();
  if(view==="exercises")renderExercises();
@@ -153,8 +154,7 @@ function go(view,options){
  if(view==="colles")renderColleView();
  if(view==="progress")renderProgress();
  if(view==="visuals")LAB.show();else LAB.pause();
- if(view==="animations")LAB.initManimLibrary();
- if(view!=="animations"){const video=$("#manimVideo");if(video)video.pause()}
+ $$("video").forEach(video=>{if(!video.closest("#view-"+view))video.pause();});
  if(view==="review"){activeReviewCategory=null;activeReviewLevel=null;renderReviewStart();}
  window.scrollTo({top:0,behavior:"smooth"})
 }
@@ -254,6 +254,8 @@ function renderTopic(id){
  const keyFacts=block("Définitions de référence",(t.definitions||[]).filter((_,i)=>!shownDefinitions.has(i)).map(d=>'<div class="lesson-definition"><span>Définition</span><b>'+esc(d[0])+'</b><div>'+lessonText(d[1])+'</div></div>').join(""))+
   block("Propriétés à connaître",(t.properties||[]).filter((_,i)=>!shownProperties.has(i)).map(p=>'<div class="lesson-rule"><span>À retenir</span><div>'+lessonText(p)+'</div></div>').join(""));
  const otherTheorems=block("Théorèmes et démonstrations",(t.theorems||[]).filter((_,i)=>!shownTheorems.has(i)).map(th=>'<div class="theorem-card"><b>'+esc(th.title)+'</b><div class="theorem-statement">'+lessonText(th.statement)+'</div><details><summary>Comprendre la démonstration</summary><div class="theorem-proof">'+proofMarkup(th.proof)+'</div></details></div>').join(""));
+ const videoKey=window.MathEvoVideos.BY_TOPIC[id];
+ const videoBlock=videoKey?'<section class="lesson-section course-video"><div class="lesson-section-content">'+window.MathEvoVideos.markup(videoKey)+'</div></section>':"";
  const exampleBlock=block("Exemple détaillé",t.example?'<div class="example-box">'+lessonText(t.example)+'</div>':"");
  const counterBlock=(t.counterExamples||[]).length?'<aside class="lesson-warning lesson-counter"><b>Contre-exemples à connaître</b>'+t.counterExamples.map(x=>'<div>'+lessonText(x)+'</div>').join("")+'</aside>':"";
  const lessonMethods=methods?'<aside class="lesson-summary"><h3>Une méthode à retenir</h3>'+(t.methods||[]).map((x,i)=>'<div class="lesson-method"><div>'+lessonText(x)+'</div></div>').join("")+'</aside>':"";
@@ -261,8 +263,8 @@ function renderTopic(id){
  const prepaRigorNote=["Sup","Spé"].includes(activeCourseLevel)?'<aside class="prepa-rigor-note"><b>Exigence de prépa · '+esc(activeCourseLevel)+'</b><p>Chaque démonstration doit annoncer ses hypothèses, préciser les ensembles et les quantificateurs, citer le résultat utilisé en vérifiant toutes ses conditions, puis justifier chaque implication. Une conclusion seule ne suffit pas.</p></aside>':"";
  const prerequisiteMarkup=prerequisites.length?`<div class="course-prerequisites"><b>À connaître avant ce chapitre</b><div>${prerequisites.map(p=>`<button type="button" data-prerequisite="${p.id}">${esc(p.title)} <span>↗</span></button>`).join("")}</div></div>`:"";
  $("#courseDetail").innerHTML = '<button type="button" class="course-back course-back-list" id="courseBackList">← Retour à la liste des cours</button><div class="detail-top"><span class="tag">'+esc(t.category)+' · '+esc(level)+'</span>'+(adaptiveStatus&&adaptiveStatus.level!=="unassessed"?'<span class="ad-chip ad-'+adaptiveStatus.level+'">'+esc(ADAPT.MASTERY_LABELS[adaptiveStatus.level])+'</span>':'')+'</div><h2>'+esc(t.title)+'</h2><p class="lead">'+esc(t.summary)+'</p><p class="course-meta">'+esc(t.chapter||t.category)+' · '+esc(level)+' · '+EXERCISES.filter(e=>e.topic===id).length+' exercice(s)</p>'+prepaRigorNote+
- (Array.isArray(t.lessonSections)?prerequisiteMarkup+'<div class="lesson-reading-note">Cours structuré · Suis les idées dans l’ordre</div>'+keyFacts+lessonMarkup+otherTheorems+exampleBlock+counterBlock+lessonMethods+lessonErrors:
- '<div class="course-roadmap"><div class="course-roadmap-head"><span>PARCOURS DU CHAPITRE</span><small>'+outline.length+' étapes</small></div><div class="course-outline">'+outlineMarkup+'</div></div>'+prerequisiteMarkup+'<h3 id="course-definitions">01 · Définitions essentielles</h3>'+(t.definitions||[]).map(d=>'<div class="definition"><b>'+esc(d[0])+'</b><div class="definition-content">'+richText(d[1])+'</div></div>').join("")+'<h3 id="course-properties">02 · Propriétés à connaître</h3><ul class="property-list">'+(t.properties||[]).map(p=>'<li>'+richText(p)+'</li>').join("")+'</ul>'+(theorems?'<h3 id="course-theorems">03 · Théorèmes et démonstrations</h3>'+theorems:'')+'<h3 id="course-example">'+(theorems?"04":"03")+' · Exemple détaillé</h3><div class="example-box">'+richText(t.example||"Exemple à compléter.")+'</div>'+(methods?'<h3 id="course-methods">Méthodes à maîtriser</h3><ul class="property-list">'+methods+'</ul>':'')+(errors?'<h3>Erreurs classiques à éviter</h3><ul class="common-errors">'+errors+'</ul>':''))+'</div><div class="detail-actions"><button class="btn primary" id="topicExercise">S’entraîner sur cette notion →</button><button class="btn ghost" id="topicTutor">Demander un indice au tuteur IA</button><button class="btn ghost" id="topicReview">Ajouter aux révisions</button>'+(visual?'<button class="btn ghost" id="topicVisual">Explorer visuellement →</button>':'')+'</div>';
+ (Array.isArray(t.lessonSections)?prerequisiteMarkup+'<div class="lesson-reading-note">Cours structuré · Suis les idées dans l’ordre</div>'+keyFacts+lessonMarkup+otherTheorems+videoBlock+exampleBlock+counterBlock+lessonMethods+lessonErrors:
+ '<div class="course-roadmap"><div class="course-roadmap-head"><span>PARCOURS DU CHAPITRE</span><small>'+outline.length+' étapes</small></div><div class="course-outline">'+outlineMarkup+'</div></div>'+prerequisiteMarkup+'<h3 id="course-definitions">01 · Définitions essentielles</h3>'+(t.definitions||[]).map(d=>'<div class="definition"><b>'+esc(d[0])+'</b><div class="definition-content">'+richText(d[1])+'</div></div>').join("")+'<h3 id="course-properties">02 · Propriétés à connaître</h3><ul class="property-list">'+(t.properties||[]).map(p=>'<li>'+richText(p)+'</li>').join("")+'</ul>'+(theorems?'<h3 id="course-theorems">03 · Théorèmes et démonstrations</h3>'+theorems:'')+'<h3 id="course-example">'+(theorems?"04":"03")+' · Exemple détaillé</h3><div class="example-box">'+richText(t.example||"Exemple à compléter.")+'</div>'+(methods?'<h3 id="course-methods">Méthodes à maîtriser</h3><ul class="property-list">'+methods+'</ul>':'')+(errors?'<h3>Erreurs classiques à éviter</h3><ul class="common-errors">'+errors+'</ul>':'')+videoBlock)+'</div><div class="detail-actions"><button class="btn primary" id="topicExercise">S’entraîner sur cette notion →</button><button class="btn ghost" id="topicTutor">Demander un indice au tuteur IA</button><button class="btn ghost" id="topicReview">Ajouter aux révisions</button>'+(visual?'<button class="btn ghost" id="topicVisual">Explorer visuellement →</button>':'')+'</div>';
  $("#courseBackList").onclick=()=>{activeTopic=null;renderCourses();animateContent($("#courseList"));window.scrollTo({top:0,behavior:"smooth"})};
  $$("#courseDetail [data-course-anchor]").forEach(b=>b.onclick=()=>$("#"+b.dataset.courseAnchor)?.scrollIntoView({behavior:"smooth",block:"start"}));
  $$("#courseDetail [data-prerequisite]").forEach(b=>b.onclick=()=>openTopic(b.dataset.prerequisite));
