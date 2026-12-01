@@ -819,3 +819,23 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .notebook-send-row small{color:#9eacc6;font-size:10px;line-height:1.5}
 .notebook-send-row .btn{font-size:11px}
 @media(max-width:600px){.notebook-send-row{align-items:flex-start;flex-direction:column}.notebook-send-row .btn{width:100%}}
+
+
+/* Parcours unique des évaluations et exercices, organisé par niveau. */
+#exerciseLevelPicker[hidden],#exerciseTrackPicker[hidden],#exerciseStudyActions[hidden],#exerciseThemes[hidden]{display:none!important}
+.study-flow-list{min-width:0}
+.study-flow-back{display:inline-flex;align-items:center;margin-bottom:14px}
+.study-action-card{min-height:104px}
+.study-action-card .course-theme-symbol{font-size:27px}
+.study-exam-entry .course-theme-symbol{background:#263b50;color:#9bd9e8}
+.teacher-board-icon{background:linear-gradient(145deg,#244b50,#253a52)!important;color:#9be2ca!important}
+.teacher-board-icon svg{display:block;width:39px;height:39px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.study-subview-back{margin:0 0 12px}
+.study-subview-back .course-back{margin-bottom:0}
+@media(max-width:620px){
+ .exercise-level-intro{gap:10px;align-items:flex-start;flex-wrap:wrap}
+ .exercise-level-card{gap:11px;padding:13px 12px}
+ .exercise-level-card .course-theme-symbol{flex-basis:46px;height:46px;font-size:24px}
+ .exercise-level-card i{font-size:10px;white-space:normal;text-align:right}
+ .course-themes{grid-template-columns:1fr}
+}
