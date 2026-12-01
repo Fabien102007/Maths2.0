@@ -592,25 +592,70 @@ function renderNotebook(hostId,key){
  state.notes=state.notes||{};
  const record=state.notes[key]||(state.notes[key]={text:"",pages:[null]});
  if(!Array.isArray(record.pages)||!record.pages.length)record.pages=[null];
- let page=0;
- host.innerHTML='<div class="notebook-toolbar"><button type="button" class="btn ghost" data-note-prev>←</button><span data-note-page>Page 1 / 1</span><button type="button" class="btn ghost" data-note-next>→</button><button type="button" class="btn ghost" data-note-add>+ Page</button><button type="button" class="btn ghost" data-note-clear>Effacer la page</button></div><textarea class="notebook-text" rows="3" placeholder="Notes textuelles, idées, calculs…"></textarea><p class="notebook-help">Écris au stylet ou au doigt sur la feuille blanche. Jusqu’à 5 pages par carnet ; les notes restent sur cet appareil.</p><canvas class="notebook-canvas" width="900" height="1200" aria-label="Page de notes manuscrites"></canvas>';
+ let page=0,drawing=false,last=null,drawingPerformed=false;
+ const reviewLabel=key.startsWith("exercise:")?"Envoyer à MathEvo Proof":key.startsWith("exam:")?"Envoyer mes notes à l’IA":"Faire analyser mes notes";
+ host.innerHTML='<div class="notebook-toolbar"><button type="button" class="btn ghost" data-note-prev>←</button><span data-note-page>Page 1 / 1</span><button type="button" class="btn ghost" data-note-next>→</button><button type="button" class="btn ghost" data-note-add>+ Page</button><button type="button" class="btn ghost" data-note-clear>Effacer la page</button></div><textarea class="notebook-text" rows="3" placeholder="Notes textuelles, idées, calculs…"></textarea><p class="notebook-help">Écris au stylet ou au doigt sur la feuille blanche. Jusqu’à 5 pages par carnet ; les notes restent sur cet appareil.</p><canvas class="notebook-canvas" width="900" height="1200" aria-label="Page de notes manuscrites"></canvas><div class="notebook-send-row"><button type="button" class="btn primary" data-note-review>'+reviewLabel+'</button><small>Envoi des pages remplies · analyse IA Premium</small></div>';
  const text=host.querySelector(".notebook-text"),canvas=host.querySelector("canvas"),ctx=canvas.getContext("2d"),status=host.querySelector("[data-note-page]");
  text.value=record.text||"";
  text.addEventListener("input",()=>{record.text=text.value;persistStudyState();});
  const blankPage=()=>{ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.strokeStyle="#e7edf5";ctx.lineWidth=1;for(let y=72;y<canvas.height;y+=48){ctx.beginPath();ctx.moveTo(30,y);ctx.lineTo(canvas.width-30,y);ctx.stroke();}};
- const savePage=()=>{record.pages[page]=canvas.toDataURL("image/jpeg",.62);persistStudyState();};
- const restore=()=>{blankPage();const data=record.pages[page];if(typeof data==="string"&&data.startsWith("data:image/")){const img=new Image();img.onload=()=>ctx.drawImage(img,0,0,canvas.width,canvas.height);img.src=data;}status.textContent="Page "+(page+1)+" / "+record.pages.length;host.querySelector("[data-note-prev]").disabled=page===0;host.querySelector("[data-note-next]").disabled=page>=record.pages.length-1;host.querySelector("[data-note-add]").disabled=record.pages.length>=5;};
- let drawing=false,last=null;
+ const savePage=()=>{if(drawingPerformed)record.pages[page]=canvas.toDataURL("image/jpeg",.62);persistStudyState();};
+ const restore=()=>{blankPage();const data=record.pages[page];drawingPerformed=typeof data==="string"&&data.startsWith("data:image/");if(drawingPerformed){const img=new Image();img.onload=()=>ctx.drawImage(img,0,0,canvas.width,canvas.height);img.src=data;}status.textContent="Page "+(page+1)+" / "+record.pages.length;host.querySelector("[data-note-prev]").disabled=page===0;host.querySelector("[data-note-next]").disabled=page>=record.pages.length-1;host.querySelector("[data-note-add]").disabled=record.pages.length>=5;};
  const point=event=>{const rect=canvas.getBoundingClientRect();return {x:(event.clientX-rect.left)*canvas.width/rect.width,y:(event.clientY-rect.top)*canvas.height/rect.height};};
- canvas.addEventListener("pointerdown",event=>{if(event.button!==0&&event.pointerType==="mouse")return;drawing=true;last=point(event);canvas.setPointerCapture(event.pointerId);ctx.beginPath();ctx.arc(last.x,last.y,2.1,0,Math.PI*2);ctx.fillStyle="#152033";ctx.fill();});
+ canvas.addEventListener("pointerdown",event=>{if(event.button!==0&&event.pointerType==="mouse")return;drawing=true;drawingPerformed=true;last=point(event);canvas.setPointerCapture(event.pointerId);ctx.beginPath();ctx.arc(last.x,last.y,2.1,0,Math.PI*2);ctx.fillStyle="#152033";ctx.fill();});
  canvas.addEventListener("pointermove",event=>{if(!drawing)return;const p=point(event);ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(p.x,p.y);ctx.strokeStyle="#152033";ctx.lineWidth=3.2;ctx.lineCap="round";ctx.lineJoin="round";ctx.stroke();last=p;});
  const finish=()=>{if(!drawing)return;drawing=false;last=null;savePage();};
  ["pointerup","pointercancel","lostpointercapture"].forEach(name=>canvas.addEventListener(name,finish));
  host.querySelector("[data-note-prev]").onclick=()=>{if(page>0){savePage();page--;restore();}};
  host.querySelector("[data-note-next]").onclick=()=>{if(page<record.pages.length-1){savePage();page++;restore();}};
  host.querySelector("[data-note-add]").onclick=()=>{if(record.pages.length>=5)return;savePage();record.pages.push(null);page=record.pages.length-1;restore();persistStudyState();};
- host.querySelector("[data-note-clear]").onclick=()=>{if(confirm("Effacer le contenu de cette page ?")){record.pages[page]=null;blankPage();persistStudyState();}};
+ host.querySelector("[data-note-clear]").onclick=()=>{if(confirm("Effacer le contenu de cette page ?")){record.pages[page]=null;drawingPerformed=false;blankPage();persistStudyState();}};
+ host.querySelector("[data-note-review]").onclick=()=>sendNotebookToAI(key,record,savePage);
  restore();
+}
+async function composeNotebookPages(record){
+ const pages=(record.pages||[]).filter(value=>typeof value==="string"&&value.startsWith("data:image/"));
+ if(!pages.length)return null;
+ const images=await Promise.all(pages.map(src=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(new Error("Une page de notes n’a pas pu être lue."));img.src=src;})));
+ const widths=images.map(img=>Math.min(1100,img.width));
+ const heights=images.map((img,index)=>Math.round(img.height*widths[index]/img.width));
+ const header=52,gap=36,totalHeight=heights.reduce((sum,value)=>sum+value+header,0)+gap*(images.length-1);
+ const maxWidth=Math.max(...widths),scale=Math.min(1,1400/maxWidth,4400/totalHeight);
+ const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(maxWidth*scale));canvas.height=Math.max(1,Math.round(totalHeight*scale));
+ const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
+ let y=0;
+ images.forEach((img,index)=>{ctx.fillStyle="#25324a";ctx.font="bold "+Math.max(14,Math.round(24*scale))+"px Arial";ctx.fillText("NOTES — PAGE "+(index+1),18*scale,y+34*scale);y+=header*scale;const width=Math.round(widths[index]*scale),height=Math.round(heights[index]*scale);ctx.drawImage(img,0,y,width,height);y+=height+gap*scale;});
+ return canvas.toDataURL("image/jpeg",.8);
+}
+async function sendNotebookToAI(key,record,saveCurrentPage){
+ if(!canUsePremiumAI("L’analyse des notes manuscrites"))return;
+ saveCurrentPage();
+ const pages=(record.pages||[]).filter(value=>typeof value==="string"&&value.startsWith("data:image/"));
+ const writtenText=String(record.text||"").trim();
+ if(!pages.length&&!writtenText){toast("Écris quelque chose sur la feuille ou dans le champ de notes avant l’envoi.");return;}
+ let image=null;
+ try{image=await composeNotebookPages(record);}catch(error){toast(error.message||"Impossible de préparer les notes.");return;}
+ const pageSummary=pages.length+" page(s) manuscrite(s)";
+ const noteText=writtenText?"\n\nNOTES TEXTUELLES :\n"+writtenText:"";
+ if(key.startsWith("exercise:")){
+  const id=key.slice("exercise:".length),e=EXERCISES.find(item=>item.id===id);
+  if(!e){toast("Exercice introuvable.");return;}
+  activeTutorContext={type:"proof_review_exercise",exerciseId:id,topic:e.topic,title:e.title,question:e.question,level:exerciseLevelOf(e),difficulty:e.difficulty,category:e.category,answer:"Voir les notes manuscrites jointes. "+pageSummary+noteText};
+  activeMode="proof_review";$$(".mode").forEach(button=>button.classList.toggle("active",button.dataset.mode==="proof_review"));
+  $("#chatInput").value="Analyse les notes manuscrites que je viens de prendre pour l’exercice « "+e.title+" ».\n\nÉNONCÉ :\n"+e.question+"\n\n"+pageSummary+noteText+"\n\nFais un bilan structuré : étapes correctes, première erreur ou étape non justifiée, explication précise, correction rigoureuse, erreurs à éviter et trois priorités de travail.";
+ }else if(key.startsWith("exam:")){
+  const exam=state.activeExam||{};
+  activeTutorContext={type:"exam_photo_correction",level:exam.level||$("#examLevel")?.value||"L1",category:exam.category||"Mixte",subject:exam.subjectText||exam.title||"Sujet non fourni."};
+  activeMode="exam";$$(".mode").forEach(button=>button.classList.toggle("active",button.dataset.mode==="exam"));
+  $("#chatInput").value="Corrige mes notes manuscrites par rapport au sujet de l’examen actif. Sujet : "+activeTutorContext.subject+".\n\n"+pageSummary+noteText+"\n\nÉvalue les réponses, donne un barème indicatif, signale la première erreur de raisonnement, explique les erreurs de calcul ou de rigueur et donne trois priorités de travail.";
+  if(exam.subjectImage){try{image=image?await combineExamCopyImages(image):exam.subjectImage;}catch(error){toast("Impossible de joindre le sujet à tes notes : "+error.message);return;}}
+ }else if(key.startsWith("colle:")){
+  const colle=state.activeColle||{};
+  activeTutorContext={type:"colle_correction",level:colle.level||$("#colleLevel")?.value||"Sup",theme:colle.theme||$("#colleTheme")?.value||"Mixte",subject:colle.subject||"Sujet non fourni.",answer:"Voir les notes manuscrites jointes. "+pageSummary+noteText};
+  activeMode="exam";$$(".mode").forEach(button=>button.classList.toggle("active",button.dataset.mode==="exam"));
+  $("#chatInput").value="Analyse mon brouillon de colle et ma réponse manuscrite. Sujet : "+activeTutorContext.subject+".\n\n"+pageSummary+noteText+"\n\nÉvalue le contenu mathématique, la précision des définitions et théorèmes, la rigueur, la structure de l’exposé, la première erreur éventuelle et trois axes de progrès.";
+ }else{toast("Ce carnet ne dispose pas encore d’un mode de correction.");return;}
+ chatImage=image;go("tutor");sendChat();
 }
 function renderProofPriorities(){
  const host=$("#proofPriorities");if(!host)return;
