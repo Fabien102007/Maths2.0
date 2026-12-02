@@ -13,6 +13,22 @@ const allowedOrigin=env=>{try{return new URL(env.ALLOWED_ORIGIN||env.APP_URL).or
 const cors=(env)=>({"Access-Control-Allow-Origin":allowedOrigin(env),"Access-Control-Allow-Headers":"Authorization,Content-Type,Stripe-Signature","Access-Control-Allow-Methods":"GET,POST,OPTIONS","Vary":"Origin"});
 const json=(data,status=200,env={})=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json",...cors(env)}});
 const withQuery=(address,key,value)=>{const url=new URL(address);url.searchParams.set(key,value);return url.toString();};
+// Plafond de taille des corps JSON et limitation de débit par utilisateur (au mieux, par instance du Worker).
+const MAX_BODY=16*1024;
+async function readJson(request){
+ const declared=Number(request.headers.get("Content-Length")||0);
+ if(declared>MAX_BODY)throw new PublicError("Requête trop volumineuse.",413);
+ const text=await request.text();
+ if(text.length>MAX_BODY)throw new PublicError("Requête trop volumineuse.",413);
+ try{return JSON.parse(text||"{}")}catch{return {}}
+}
+const hits=new Map();
+function rateLimit(key,max,windowMs){
+ const now=Date.now(),recent=(hits.get(key)||[]).filter(t=>now-t<windowMs);
+ if(recent.length>=max){hits.set(key,recent);throw new PublicError("Trop de requêtes. Réessaie dans quelques minutes.",429);}
+ recent.push(now);hits.set(key,recent);
+ if(hits.size>5000)for(const [k,v] of hits)if(!v.length||now-v[v.length-1]>windowMs)hits.delete(k);
+}
 async function userFromRequest(request,env){
  const token=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
  if(!token)throw new PublicError("Authentification requise.",401);
@@ -75,7 +91,8 @@ export default {
    }
    if(url.pathname==="/api/checkout"&&request.method==="POST"){
     const user=await userFromRequest(request,env);
-    const payload=await request.json().catch(()=>({}));
+    rateLimit("checkout:"+user.id,5,10*60*1000);
+    const payload=await readJson(request);
     const plan=payload.plan==="annual"?"annual":payload.plan==="monthly"||!payload.plan?"monthly":null;
     if(!plan)throw new PublicError("Formule invalide. Choisis mensuel ou annuel.");
     const priceId=plan==="annual"?env.STRIPE_PRICE_ANNUAL:env.STRIPE_PRICE_MONTHLY;
@@ -111,7 +128,9 @@ export default {
     return json({url:p.url},200,env);
    }
    if(url.pathname==="/api/feedback"&&request.method==="POST"){
-    const user=await userFromRequest(request,env),data=await request.json().catch(()=>({}));
+    const user=await userFromRequest(request,env);
+    rateLimit("feedback:"+user.id,5,10*60*1000);
+    const data=await readJson(request);
     if(!["bug","cours","exercice","visualisation","idee","autre"].includes(data.category)||typeof data.message!=="string"||data.message.trim().length<5||data.message.length>4000)throw new PublicError("Retour incomplet ou invalide.");
     await db(env,"beta_feedback",{method:"POST",body:JSON.stringify({user_id:user.id,category:data.category,rating:Math.min(5,Math.max(1,Number(data.rating)||3)),message:data.message.trim()})});
     return json({ok:true},200,env);

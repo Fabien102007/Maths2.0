@@ -78,7 +78,7 @@ async function call(request, { row = null, stripeStatus = "active", stripeFails 
   global.fetch = async (url, options = {}) => {
     url = String(url);
     outgoing.push({ url, body: String(options.body || "") });
-    if (url.includes("/auth/v1/user")) return reply({ id: "user-1", email: "eleve@exemple.test" });
+    if (url.includes("/auth/v1/user")) return reply({ id: fixedUser || "user-" + (++userCounter), email: "eleve@exemple.test" });
     if (url.includes("/rest/v1/")) {
       if (dbFails) return reply({ message: "DETAIL-INTERNE" }, 500);
       if (options.method === "POST") { writes.push(JSON.parse(options.body)); return reply([]); }
@@ -99,6 +99,7 @@ function webhook(type, object, secret = env.STRIPE_WEBHOOK_SECRET) {
   const signature = crypto.createHmac("sha256", secret).update(time + "." + body).digest("hex");
   return new Request("https://worker.test/api/stripe-webhook", { method: "POST", headers: { "Stripe-Signature": "t=" + time + ",v1=" + signature }, body });
 }
+let userCounter = 0, fixedUser = null;
 const completed = { client_reference_id: "user-1", subscription: "sub_1", customer: "cus_1" };
 
 test("webhook : si Stripe ne répond pas, rien n'est accordé et l'évènement sera renvoyé", async () => {
@@ -161,4 +162,15 @@ test("aucun motif de clé secrète dans les fichiers du site", () => {
   const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.name === ".git" ? [] : e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);
   const hits = walk(root).filter(f => /\.(js|cjs|html|json|md|sql|yml|css)$/.test(f) && !f.endsWith("unit.test.cjs")).filter(f => forbidden.test(fs.readFileSync(f, "utf8")));
   assert.deepEqual(hits, []);
+});
+
+test("achat : limité à 5 requêtes par utilisateur, corps trop gros refusé", async () => {
+  fixedUser = "user-limite";
+  try {
+    const codes = [];
+    for (let i = 0; i < 6; i++) codes.push((await call(post("/api/checkout", { plan: "monthly" }), { row: { status: "active", stripe_customer_id: "cus_1" } })).status);
+    assert.deepEqual(codes, [409, 409, 409, 409, 409, 429]);
+  } finally { fixedUser = null; }
+  const big = await call(post("/api/feedback", { category: "bug", message: "x".repeat(20000) }));
+  assert.equal(big.status, 413);
 });

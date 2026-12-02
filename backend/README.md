@@ -45,3 +45,11 @@ Le client authentifie l'utilisateur avec Supabase Auth et synchronise son objet 
 - Vérifier le statut d'abonnement côté serveur pour chaque fonctionnalité Premium; ne jamais se fier à l'état envoyé par le navigateur.
 - Faire une revue de sécurité et de conformité RGPD, CGV et droit de rétractation.
 - Remplacer le texte de test par les véritables coordonnées de l'éditeur et les prestataires confirmés.
+
+## Tuteur IA : contrôle d'accès (à vérifier)
+
+Le client appelle `window.MATHS4_AI_ENDPOINT` (Worker séparé, hors de ce dépôt). Ce Worker doit lui-même exiger un jeton Supabase valide, vérifier l'abonnement Premium côté serveur (comme `/api/ai-entitlement`) et limiter le débit et la taille des requêtes. Le contrôle côté client seul ne protège pas le coût des appels au modèle.
+
+## Limites du Worker de facturation
+
+`/api/checkout` et `/api/feedback` : corps JSON plafonné à 16 Ko et 5 requêtes par 10 min et par utilisateur. Le compteur est en mémoire (par instance) : pour une garantie stricte, ajouter une règle Cloudflare Rate Limiting.
