@@ -730,6 +730,22 @@
       check(d.documentElement.scrollWidth - d.documentElement.clientWidth <= 1, "débordement");
       q("#exerciseList [data-ex]").click(); await wait(300); check(q("#selfAnswer"), "exercice non ouvert"); await boot();
     });
+    await test("exercices : thèmes repliés au départ, dépliés au clic, ouverts par la recherche", async () => {
+      await boot(); await openExercise(); q("#exerciseBack").click(); await wait(200); await boot();
+      await nav("exercises");
+      for (let n = 0; n < 6 && !q('[data-ex-level="L1"]')?.offsetParent; n++) { qq("[data-ex-back-levels],[data-ex-back-categories],#exerciseBackThemes").find(b => b.offsetParent)?.click(); await wait(150); }
+      q('[data-ex-level="L1"]').click(); await wait(150); q('[data-ex-category="Analyse"]').click(); await wait(150); q('[data-study-action="exercises"]').click(); await wait(200); q('[data-ex-diff="Facile"]').click(); await wait(300);
+      const themes = () => qq("#exerciseList details.exercise-theme"), shown = () => qq("#exerciseList .exercise-item").filter(item => item.checkVisibility()).length;
+      check(themes().length > 1 && themes().every(t => !t.open), "thèmes déjà ouverts");
+      check(qq("#exerciseList details:not([open])").length === themes().length, "état initial");
+      themes()[0].querySelector("summary").click(); await wait(200); check(themes()[0].open && !themes()[1].open, "clic sans effet");
+      const count = themes()[0].querySelectorAll("[data-ex]").length; check(shown() === count, "exercices visibles : " + shown() + "/" + count);
+      themes()[0].querySelector("[data-ex]").click(); await wait(300); check(q("#selfAnswer") && themes()[0].open, "thème refermé après ouverture d'un exercice");
+      themes()[0].querySelector("summary").click(); await wait(200); check(!themes()[0].open, "impossible de replier");
+      const search = q("#exerciseSearch"); search.value = "continuité"; search.dispatchEvent(new w.Event("input")); await wait(300);
+      check(themes().length && themes().every(t => t.open), "résultats de recherche cachés"); search.value = ""; search.dispatchEvent(new w.Event("input")); await wait(300);
+      check(themes().every(t => !t.open), "recherche mémorisée à tort");
+    });
     await test("révisions : une carte mémoire se retourne et s'évalue", async () => {
       await nav("review"); q('[data-review-category="Analyse"]').click(); await wait(150); q('[data-review-level="L1"]').click(); await wait(150);
       q('[data-review-mode="memorisation"]').click(); await wait(300); const before = state().reviewCount || 0;
