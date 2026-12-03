@@ -72,18 +72,20 @@ const env = { SUPABASE_URL: "https://sb.test", SUPABASE_ANON_KEY: "anon-test", S
 const loadWorker = async () => (await import("data:text/javascript;base64," + Buffer.from(fs.readFileSync(path.join(root, "backend/worker.js"))).toString("base64"))).default;
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status });
 
-async function call(request, { row = null, stripeStatus = "active", stripeFails = false, dbFails = false } = {}) {
+async function call(request, { row = null, stripeStatus = "active", stripeFails = false, dbFails = false, stripeSubscriptions = [], openSessions = [] } = {}) {
   const writes = [], outgoing = [], realFetch = global.fetch, realError = console.error;
   console.error = () => {};
   global.fetch = async (url, options = {}) => {
     url = String(url);
-    outgoing.push({ url, body: String(options.body || "") });
+    outgoing.push({ url, body: String(options.body || ""), headers: options.headers || {} });
     if (url.includes("/auth/v1/user")) return reply({ id: "user-1", email: "eleve@exemple.test" });
     if (url.includes("/rest/v1/")) {
       if (dbFails) return reply({ message: "DETAIL-INTERNE" }, 500);
       if (options.method === "POST") { writes.push(JSON.parse(options.body)); return reply([]); }
       return reply(row ? [row] : []);
     }
+    if (url.includes("api.stripe.com/v1/subscriptions?")) return reply({ data: stripeSubscriptions });
+    if (url.includes("api.stripe.com/v1/checkout/sessions?")) return reply({ data: openSessions });
     if (url.includes("/v1/subscriptions/")) return stripeFails ? reply({ error: { message: "panne" } }, 500) : reply({ status: stripeStatus, customer: "cus_1", items: { data: [{ price: { id: "price_m" }, current_period_end: 1900000000 }] } });
     if (url.includes("api.stripe.com")) return reply({ id: "cus_new", url: "https://paiement.test/session" });
     throw new Error("Appel inattendu : " + url);
@@ -136,9 +138,41 @@ test("achat : refusé pour tout abonnement déjà ouvert", async () => {
 test("achat : possible après résiliation, avec une adresse de retour valide", async () => {
   const out = await call(post("/api/checkout", { plan: "annual" }), { row: { status: "canceled", stripe_customer_id: "cus_1" } });
   assert.equal(out.status, 200);
-  const sent = new URLSearchParams(out.outgoing.find(c => c.url.includes("checkout/sessions")).body);
+  const sent = new URLSearchParams(out.outgoing.find(c => /checkout\/sessions$/.test(c.url)).body);
   assert.equal(sent.get("success_url"), env.APP_URL + "?payment=success");
   assert.equal(sent.get("line_items[0][price]"), "price_a");
+});
+
+test("achat : refusé si Stripe connaît déjà un abonnement que le webhook n'a pas encore enregistré", async () => {
+  const out = await call(post("/api/checkout", { plan: "monthly" }), { row: { status: "canceled", stripe_customer_id: "cus_1" }, stripeSubscriptions: [{ id: "sub_2", status: "active" }] });
+  assert.equal(out.status, 409);
+  assert.ok(!out.outgoing.some(c => /checkout\/sessions$/.test(c.url)));
+});
+
+test("achat : une page de paiement ouverte pour la même formule est réutilisée, une autre est expirée", async () => {
+  const same = await call(post("/api/checkout", { plan: "monthly" }), { row: { status: "canceled", stripe_customer_id: "cus_1" }, openSessions: [{ id: "cs_1", url: "https://paiement.test/existante", metadata: { plan: "monthly" } }] });
+  assert.equal(same.body.url, "https://paiement.test/existante");
+  assert.ok(!same.outgoing.some(c => /checkout\/sessions$/.test(c.url)));
+  const other = await call(post("/api/checkout", { plan: "annual" }), { row: { status: "canceled", stripe_customer_id: "cus_1" }, openSessions: [{ id: "cs_1", url: "https://paiement.test/existante", metadata: { plan: "monthly" } }] });
+  assert.ok(other.outgoing.some(c => c.url.endsWith("checkout/sessions/cs_1/expire")));
+  const created = other.outgoing.find(c => /checkout\/sessions$/.test(c.url));
+  assert.equal(new URLSearchParams(created.body).get("metadata[plan]"), "annual");
+});
+
+test("achat : clés d'idempotence sur la création du client et de la session", async () => {
+  const out = await call(post("/api/checkout", { plan: "monthly" }));
+  const customer = out.outgoing.find(c => c.url.endsWith("/v1/customers"));
+  const session = out.outgoing.find(c => /checkout\/sessions$/.test(c.url));
+  assert.equal(customer.headers["Idempotency-Key"], "mathevo-customer-user-1");
+  assert.match(session.headers["Idempotency-Key"], /^mathevo-checkout-user-1-monthly-\d+$/);
+});
+
+/* ---- Lecteur PDF : CVE-2024-4367 ---- */
+test("pdf.js n'exécute jamais de code issu d'un PDF (isEvalSupported:false à chaque ouverture)", () => {
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const calls = source.match(/getDocument\(\{[^}]*\}\)/g) || [];
+  assert.ok(calls.length > 0);
+  calls.forEach(c => assert.ok(c.includes("isEvalSupported:false"), c));
 });
 
 test("accès : sans jeton 401 ; un impayé n'est pas Premium mais reste gérable", async () => {

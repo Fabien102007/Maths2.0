@@ -180,10 +180,21 @@
    message(data.session?"Compte créé.":"Compte créé : vérifie ton e-mail pour confirmer l'inscription.");
    if(data.session)await refresh(data.session);
  });
+ // Un seul paiement en préparation à la fois : les boutons sont bloqués jusqu'à la redirection ou l'erreur.
+ let checkoutPending=false;
  const startCheckout=async plan=>{
-   try{message("Préparation du paiement sécurisé…");const data=await callWorker("/api/checkout",{plan});if(data.url)location.href=data.url;else message("Stripe n'a pas retourné de lien de paiement.");}
+   if(checkoutPending)return;
+   checkoutPending=true;
+   const buttons=["accountUpgrade","accountUpgradeAnnual","accountUpgradePreview","accountUpgradePreviewAnnual"].map(id=>document.getElementById(id)).filter(Boolean);
+   const previous=buttons.map(button=>button.disabled);
+   buttons.forEach(button=>{button.disabled=true;});
+   let redirecting=false;
+   try{message("Préparation du paiement sécurisé…");const data=await callWorker("/api/checkout",{plan});if(data.url){redirecting=true;location.href=data.url;}else message("Stripe n'a pas retourné de lien de paiement.");}
    catch(e){message(e.message);}
+   finally{if(!redirecting){checkoutPending=false;buttons.forEach((button,i)=>{button.disabled=previous[i];});}}
  };
+ // Retour arrière depuis Stripe (page restaurée du cache) : on rend la main à l'élève.
+ window.addEventListener?.("pageshow",event=>{if(event.persisted&&checkoutPending){checkoutPending=false;if(session)refresh(session);}});
  document.getElementById("accountUpgrade")?.addEventListener("click",()=>startCheckout("monthly"));
  document.getElementById("accountUpgradeAnnual")?.addEventListener("click",()=>startCheckout("annual"));
  document.getElementById("accountUpgradePreview")?.addEventListener("click",()=>startCheckout("monthly"));

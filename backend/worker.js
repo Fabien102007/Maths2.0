@@ -24,9 +24,18 @@ async function db(env,path,options={}){
  const r=await fetch(env.SUPABASE_URL+"/rest/v1/"+path,{...options,headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,Authorization:"Bearer "+env.SUPABASE_SERVICE_ROLE_KEY,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=representation",...(options.headers||{})}});
  const t=await r.text();if(!r.ok)throw new Error("Erreur base de données: "+t);return t?JSON.parse(t):null;
 }
-async function stripe(env,path,body){
- const r=await fetch("https://api.stripe.com/v1/"+path,{method:"POST",headers:{Authorization:"Bearer "+env.STRIPE_SECRET_KEY,"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams(body)});
+// idempotencyKey : deux requêtes identiques et simultanées (double clic, deux onglets) reçoivent le même objet Stripe.
+async function stripe(env,path,body,idempotencyKey){
+ const headers={Authorization:"Bearer "+env.STRIPE_SECRET_KEY,"Content-Type":"application/x-www-form-urlencoded"};
+ if(idempotencyKey)headers["Idempotency-Key"]=idempotencyKey;
+ const r=await fetch("https://api.stripe.com/v1/"+path,{method:"POST",headers,body:new URLSearchParams(body||{})});
  const data=await r.json();if(!r.ok)throw new Error("Erreur Stripe : "+(data.error?.message||r.status));return data;
+}
+async function stripeList(env,path,query){
+ const r=await fetch("https://api.stripe.com/v1/"+path+"?"+new URLSearchParams(query),{headers:{Authorization:"Bearer "+env.STRIPE_SECRET_KEY}});
+ const data=await r.json().catch(()=>null);
+ if(!r.ok||!Array.isArray(data?.data))throw new Error("Lecture Stripe impossible ("+path+", HTTP "+r.status+").");
+ return data.data;
 }
 // L'état de référence est toujours relu chez Stripe : l'ordre ou la répétition des webhooks est alors sans effet.
 async function readSubscription(env,id){
@@ -85,9 +94,22 @@ export default {
     if(existing&&OPEN_STATUSES.includes(existing.status)){
       return json({error:"Un abonnement existe déjà sur ce compte. Utilise « Gérer mon abonnement » pour le modifier ou régler un paiement."},409,env);
     }
+    // Même clé pour un même élève : des requêtes simultanées ne créent qu'un seul client Stripe.
     let customer=existing?.stripe_customer_id;
-    if(!customer){const c=await stripe(env,"customers",{email:user.email,"metadata[supabase_user_id]":user.id});customer=c.id;}
-    const s=await stripe(env,"checkout/sessions",{mode:"subscription",customer, "line_items[0][price]":priceId,"line_items[0][quantity]":"1",success_url:withQuery(env.APP_URL,"payment","success"),cancel_url:withQuery(env.APP_URL,"payment","cancelled"),client_reference_id:user.id,"metadata[supabase_user_id]":user.id,"subscription_data[metadata][supabase_user_id]":user.id});
+    if(!customer){const c=await stripe(env,"customers",{email:user.email,"metadata[supabase_user_id]":user.id},"mathevo-customer-"+user.id);customer=c.id;}
+    // La base n'est mise à jour qu'à l'arrivée du webhook : Stripe fait foi pour un paiement qui vient d'avoir lieu.
+    const subscriptions=await stripeList(env,"subscriptions",{customer,status:"all",limit:"20"});
+    if(subscriptions.some(sub=>OPEN_STATUSES.includes(sub.status))){
+      return json({error:"Un abonnement existe déjà sur ce compte. Utilise « Gérer mon abonnement » pour le modifier ou régler un paiement."},409,env);
+    }
+    // Une seule page de paiement ouverte à la fois : la même formule est réutilisée, une autre est expirée
+    // (sinon deux onglets, mensuel et annuel, pourraient être payés tous les deux).
+    const openSessions=await stripeList(env,"checkout/sessions",{customer,status:"open",limit:"20"});
+    const reusable=openSessions.find(session=>session.metadata?.plan===plan&&session.url);
+    if(reusable)return json({url:reusable.url},200,env);
+    for(const session of openSessions)await stripe(env,"checkout/sessions/"+encodeURIComponent(session.id)+"/expire",{});
+    const window10min=Math.floor(Date.now()/600000);
+    const s=await stripe(env,"checkout/sessions",{mode:"subscription",customer, "line_items[0][price]":priceId,"line_items[0][quantity]":"1",success_url:withQuery(env.APP_URL,"payment","success"),cancel_url:withQuery(env.APP_URL,"payment","cancelled"),client_reference_id:user.id,"metadata[supabase_user_id]":user.id,"metadata[plan]":plan,"subscription_data[metadata][supabase_user_id]":user.id},"mathevo-checkout-"+user.id+"-"+plan+"-"+window10min);
     return json({url:s.url},200,env);
    }
    if(url.pathname==="/api/subscription"&&request.method==="POST"){
