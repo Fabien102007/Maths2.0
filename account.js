@@ -78,6 +78,8 @@
  };
  const refresh=async(s)=>{
    session=s;
+   // Réglages d'affichage enregistrés avec le compte (aucune donnée sensible).
+   if(s)document.dispatchEvent(new CustomEvent("maths2:preferences",{detail:s.user?.user_metadata?.preferences||null}));
    if(s){
      const firstName=firstNameOf(s)||readProfile().firstName;
      if(firstName)saveProfile({firstName,guest:false});
@@ -222,7 +224,12 @@
  document.getElementById("accountManagePlan")?.addEventListener("click",async()=>{
    try{const data=await callWorker("/api/portal");if(data.url)location.href=data.url;}catch(e){message(e.message);}
  });
- window.Maths2Account={get isPremium(){return premiumActiveState===true},get accessToken(){return session?.access_token||null},sync:syncProgress,scheduleSync:()=>{clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncProgress(),1800)},checkout:async(plan="monthly")=>callWorker("/api/checkout",{plan})};
+ const savePreferences=async preferences=>{
+   if(!client||!session)throw new Error("non connecté");
+   const {error}=await client.auth.updateUser({data:{preferences}});
+   if(error)throw error;
+ };
+ window.Maths2Account={savePreferences,get email(){return session?.user?.email||""},get isPremium(){return premiumActiveState===true},get accessToken(){return session?.access_token||null},sync:syncProgress,scheduleSync:()=>{clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncProgress(),1800)},checkout:async(plan="monthly")=>callWorker("/api/checkout",{plan})};
  if(ready()){
    client=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
    client.auth.onAuthStateChange((_event,s)=>{refresh(s)});

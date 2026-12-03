@@ -71,7 +71,7 @@ for (const file of htmlFiles) {
   }
 }
 
-const modules = ["app.js", "math-render.js", "videos.js", "lab-loader.js", "tutor-tools.js", "skills.js", "skills-ui.js"];
+const modules = ["prefs.js", "i18n.js", "settings.js", "app.js", "math-render.js", "videos.js", "lab-loader.js", "tutor-tools.js", "skills.js", "skills-ui.js"];
 const appScript = modules.map(name => fs.readFileSync(path.join(root, name), "utf8")).join("\n");
 assert.ok(appScript.includes("async function sendChat(){"), "Le tuteur doit conserver son gestionnaire de requête asynchrone.");
 assert.ok(appScript.includes("function openTutorWithContext(message,context=null){"), "Les cours et exercices doivent pouvoir ouvrir le tuteur contextuel.");

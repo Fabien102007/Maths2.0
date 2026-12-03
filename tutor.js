@@ -48,6 +48,13 @@
     secure: "La notion est solide : propose un point de vue plus exigeant ou un cas limite."
   };
 
+  const NAMES = { en: "anglais", es: "espagnol", pt: "portugais", de: "allemand", it: "italien" };
+  // Rien à ajouter en français. Les titres et mots-clés demandés par l'application ne sont jamais traduits.
+  function languageRule(code) {
+    if (!NAMES[code]) return "";
+    return "\n\nRéponds en " + NAMES[code] + ", sauf si l'élève demande explicitement une autre langue. Quand un terme technique apparaît pour la première fois, ajoute entre parenthèses le terme français. Garde exactement en français les titres de sections, les lignes VERDICT et CONTROLE et les mots-clés dont le format est imposé.";
+  }
+
   function instructions({ level, weak, topic, hintLevel, wantsSolution, explain, mastery, language }) {
     const lines = ["", "", "RÈGLES DU TUTEUR MATHEVO."];
     lines.push("Niveau de l'élève : " + (level || "non précisé — demande-le si cela change la réponse") + ". N'utilise pas d'outils hors de ce niveau sans le signaler.");
@@ -67,13 +74,13 @@
     lines.push("Si l'élève propose une réponse ou un raisonnement, commence par une ligne exactement de la forme « VERDICT | resultat: juste|faux|absent | raisonnement: valide|incomplet|invalide|absent ». Un résultat juste obtenu par une méthode fausse a un raisonnement invalide. Puis cite la première étape incorrecte ou injustifiée, explique pourquoi la méthode échoue, et laisse l'élève la corriger. Ne considère l'exercice terminé que si le raisonnement est valide et que l'élève a répondu à une question de vérification.");
     // Les contrôles ne sont demandés que lorsque la réponse contient déjà les calculs : ils ne doivent rien dévoiler.
     if (wantsSolution || explain) lines.push("À la toute fin, pour les calculs importants que tu affirmes (variable x), ajoute au plus 6 lignes, une par calcul, sous l'une de ces formes exactes : « CONTROLE | egal | expression | expression », « CONTROLE | derivee | f | f' », « CONTROLE | primitive | f | F », « CONTROLE | limite | f | a | valeur » (a et valeur peuvent être +inf ou -inf), « CONTROLE | integrale | f | a | b | valeur ». Écris en texte simple, sans LaTeX : 3*x^2 - 2, sqrt(x), ln(x), exp(x), sin(x), pi. N'ajoute aucune ligne si rien ne s'y prête.");
-    if (language === "en") lines.push("Réponds en anglais, quelle que soit la langue du cours. Quand un terme technique apparaît pour la première fois, ajoute entre parenthèses le terme français. Les lignes VERDICT et CONTROLE gardent exactement leur forme ci-dessus.");
+    if (language && language !== "fr") lines.push(languageRule(language).trim());
     const excerpt = courseExcerpt(topic);
     if (excerpt) lines.push("Extrait du cours MathEvo « " + topic.title + " » (référence à utiliser s'il est pertinent, avec ses notations ; sinon ignore-le) :\n" + excerpt);
     return lines.join("\n");
   }
 
-  const api = Object.freeze({ MAX_HINT, findTopic, courseExcerpt, instructions });
+  const api = Object.freeze({ MAX_HINT, languageRule, findTopic, courseExcerpt, instructions });
   root.MathEvoTutor = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

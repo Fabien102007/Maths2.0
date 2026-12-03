@@ -5,7 +5,7 @@ const DEMO_TUTOR = new URLSearchParams(window.location.search).get("demoTutor")=
 const KEY="maths4_studio_v1";
 const ADAPT=window.MathEvoAdapter,ADAPT_UI=window.MathEvoAdaptiveUI,PROOF=window.MathEvoProof;
 const {esc,typeset,typesetExercise,richText,lessonText,proofMarkup,exerciseRichText}=window.MathEvoRender;
-const blank=()=>({mastered:[],solved:[],attempts:{},reviews:{},cardReviews:{},drafts:{},notes:{},proofReviews:[],proofPriorities:{},activeExam:null,activeColle:null,colleDraft:"",diagnostic:null,examDraft:"",sessions:0,reviewCount:0,lastDay:"",streak:0,colleCursor:0,adaptive:null,assist:{},prefs:{tutorLanguage:"fr"}});
+const blank=()=>({mastered:[],solved:[],attempts:{},reviews:{},cardReviews:{},drafts:{},notes:{},proofReviews:[],proofPriorities:{},activeExam:null,activeColle:null,colleDraft:"",diagnostic:null,examDraft:"",sessions:0,reviewCount:0,lastDay:"",streak:0,colleCursor:0,adaptive:null,assist:{},prefs:{aiLanguage:"auto"}});
 const STORE=window.MathEvoStore;
 const loaded=STORE.load(localStorage,blank);
 let state=loaded.state;
@@ -65,7 +65,7 @@ function sanitizeImportedState(){
  if(image&&!/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+\/=]+$/.test(image))delete state.activeExam.subjectImage;
  Object.values(state.attempts||{}).forEach(a=>{if(a){a.total=Number(a.total)||0;a.independent=Number(a.independent)||0;a.lastScore=Number(a.lastScore)||0;}});
  ["sessions","reviewCount","streak"].forEach(k=>{state[k]=Number(state[k])||0;});
- state.prefs={tutorLanguage:state.prefs?.tutorLanguage==="en"?"en":"fr"};
+ state.prefs={aiLanguage:window.MathEvoPrefs.CHOICES.language.includes(state.prefs?.aiLanguage)?state.prefs.aiLanguage:"auto"};
 }
 // Planification utilisée quand le profil adaptatif est désactivé, ou pour un ajout manuel.
 function recordEvidence(input,options){
@@ -163,7 +163,7 @@ function animateContent(el){
  el.classList.add("content-enter");
 }
 function closeMobileSidebar(){const sidebar=$("#sidebar"),backdrop=$("#sidebarBackdrop");sidebar?.classList.remove("open");backdrop?.classList.remove("visible");document.body.classList.remove("sidebar-open");}
-const VIEWS=["home","courses","exercises","exams","colles","tutor","visuals","presentation","review","progress"];
+const VIEWS=["home","courses","exercises","exams","colles","tutor","visuals","presentation","review","progress","settings"];
 // Les anciens liens vers la page « Animations » mènent au labo, où se trouvent maintenant les vidéos.
 const viewFromHash=()=>{const hash=location.hash.slice(1),name=hash==="animations"?"visuals":hash;return VIEWS.includes(name)&&document.getElementById("view-"+name)?name:null;};
 function go(view,options){
@@ -172,7 +172,7 @@ function go(view,options){
  const studySubview=["exams","colles"].includes(view);
  $$(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+view));
  $$(".nav-link").forEach(b=>b.classList.toggle("active",b.dataset.view===view||(studySubview&&b.dataset.view==="exercises")));
- $("#crumb").textContent=({home:"Vue d'ensemble",courses:"Cours",exercises:"Exercices",exams:"Exercices · Examens",colles:"Exercices · Colles",tutor:"Tuteur IA",visuals:"Laboratoire visuel",presentation:"Découvrir MathEvo",review:"Révisions",progress:"Progression"})[view]||view;
+ $("#crumb").textContent=({home:"Vue d'ensemble",courses:"Cours",exercises:"Exercices",exams:"Exercices · Examens",colles:"Exercices · Colles",tutor:"Tuteur IA",visuals:"Laboratoire visuel",presentation:"Découvrir MathEvo",review:"Révisions",progress:"Progression",settings:"Paramètres"})[view]||view;
  closeMobileSidebar();
  if(view==="courses")renderCourses();
  if(view==="exercises")renderExercises();
@@ -183,7 +183,7 @@ function go(view,options){
  if(view==="visuals")LAB.show();else LAB.pause();
  $$("video").forEach(video=>{if(!video.closest("#view-"+view))video.pause();});
  if(view==="review"){activeReviewCategory=null;activeReviewLevel=null;renderReviewStart();}
- window.scrollTo({top:0,behavior:"smooth"})
+ window.scrollTo({top:0,behavior:window.MathEvoPrefs.scrollBehavior()})
 }
 function renderDashboard(){
  const profile=(()=>{try{return JSON.parse(localStorage.getItem('maths2_profile_v1')||'{}')}catch{return {}}})();
@@ -192,7 +192,7 @@ function renderDashboard(){
  if(greeting)greeting.innerHTML=firstName?'Bonjour '+esc(firstName)+' !<br><em>Prêt(e) à progresser ?</em>':'Bonjour !<br><em>Prêt(e) à progresser ?</em>';
  const pct=Math.round(100*TOPICS.filter(t=>mastered(t.id)).length/TOPICS.length);
  $("#streak").textContent=state.streak;renderSummary();
- $("#todayLabel").textContent=new Intl.DateTimeFormat("fr-FR",{weekday:"long",day:"numeric",month:"long"}).format(new Date());
+ $("#todayLabel").textContent=new Intl.DateTimeFormat(window.MathEvoPrefs.get().language,{weekday:"long",day:"numeric",month:"long"}).format(new Date());
  const next=chooseNextTopic();$("#dailyTitle").textContent=next?"Travailler : "+next.title:"Entretenir tes acquis";$("#dailyDescription").textContent=next?next.summary:"Toutes les notions ont été travaillées. Profite de cette séance pour consolider les notions déjà vues.";$("#bigProgress").textContent=pct+"%";$("#bigProgressBar").style.width=pct+"%";renderProofPriorities();
  if(adaptiveOn()){ADAPT_UI.renderDaily(adaptiveContext(),currentRecommendation());}
  else{const why=$("#dailyWhy"),meta=$("#dailyMeta"),start=$("#dailyStart");if(why)why.innerHTML="";if(meta)meta.innerHTML="";if(start){start.textContent="Commencer les exercices →";start.onclick=()=>go("exercises");}}
@@ -308,8 +308,8 @@ function renderTopic(id){
  (Array.isArray(t.lessonSections)?prerequisiteMarkup+'<div class="lesson-reading-note">Cours structuré · Suis les idées dans l’ordre</div>'+keyFacts+lessonMarkup+otherTheorems+videoBlock+exampleBlock+counterBlock+lessonMethods+lessonErrors:
  '<div class="course-roadmap"><div class="course-roadmap-head"><span>PARCOURS DU CHAPITRE</span><small>'+outline.length+' étapes</small></div><div class="course-outline">'+outlineMarkup+'</div></div>'+prerequisiteMarkup+'<h3 id="course-definitions">01 · Définitions essentielles</h3>'+(t.definitions||[]).map(d=>'<div class="definition"><b>'+esc(d[0])+'</b><div class="definition-content">'+richText(d[1])+'</div></div>').join("")+'<h3 id="course-properties">02 · Propriétés à connaître</h3><ul class="property-list">'+(t.properties||[]).map(p=>'<li>'+richText(p)+'</li>').join("")+'</ul>'+(theorems?'<h3 id="course-theorems">03 · Théorèmes et démonstrations</h3>'+theorems:'')+'<h3 id="course-example">'+(theorems?"04":"03")+' · Exemple détaillé</h3><div class="example-box">'+richText(t.example||"Exemple à compléter.")+'</div>'+(methods?'<h3 id="course-methods">Méthodes à maîtriser</h3><ul class="property-list">'+methods+'</ul>':'')+(errors?'<h3>Erreurs classiques à éviter</h3><ul class="common-errors">'+errors+'</ul>':'')+videoBlock)+'</div><div class="detail-actions"><button class="btn primary" id="topicExercise">S’entraîner sur cette notion →</button><button class="btn ghost" id="topicTutor">Demander un indice au tuteur IA</button><button class="btn ghost" id="topicReview">Ajouter aux révisions</button>'+(visual?'<button class="btn ghost" id="topicVisual">Explorer visuellement →</button>':'')+(SKILLS.has(id)?'<button class="btn secondary" id="topicDiagnose">Diagnostiquer mes difficultés</button>':'')+'</div><div id="courseSkill" class="skill-host" hidden></div>';
  if($("#topicDiagnose"))$("#topicDiagnose").onclick=()=>skillsUI.diagnose($("#courseSkill"),id);
- $("#courseBackList").onclick=()=>{activeTopic=null;renderCourses();animateContent($("#courseList"));window.scrollTo({top:0,behavior:"smooth"})};
- $$("#courseDetail [data-course-anchor]").forEach(b=>b.onclick=()=>$("#"+b.dataset.courseAnchor)?.scrollIntoView({behavior:"smooth",block:"start"}));
+ $("#courseBackList").onclick=()=>{activeTopic=null;renderCourses();animateContent($("#courseList"));window.scrollTo({top:0,behavior:window.MathEvoPrefs.scrollBehavior()})};
+ $$("#courseDetail [data-course-anchor]").forEach(b=>b.onclick=()=>$("#"+b.dataset.courseAnchor)?.scrollIntoView({behavior:window.MathEvoPrefs.scrollBehavior(),block:"start"}));
  $$("#courseDetail [data-prerequisite]").forEach(b=>b.onclick=()=>openTopic(b.dataset.prerequisite));
  $("#topicExercise").onclick=()=>{if(linkedExercise){go("exercises");openExercise(linkedExercise.id)}else toast("Aucun exercice n’est encore associé à cette notion.")};
  $("#topicTutor").onclick=()=>openTutorWithContext("Je travaille la notion « "+t.title+" ».\n\n"+t.summary+"\n\nAide-moi à comprendre la méthode avec un indice progressif, sans donner directement la solution.",{type:"course",topic:t.title,level,summary:t.summary});
@@ -635,7 +635,7 @@ function renderTutorMessage(text,role){
  body.append(name,content);div.append(avatar,body);return div;
 }
 function scrollChatToBottom(){
- const host=$("#chat");requestAnimationFrame(()=>host.scrollTo({top:host.scrollHeight,behavior:"smooth"}));
+ const host=$("#chat");requestAnimationFrame(()=>host.scrollTo({top:host.scrollHeight,behavior:window.MathEvoPrefs.scrollBehavior()}));
 }
 function addChat(role,text,options){
  const entry={role,text,...options};
@@ -710,7 +710,7 @@ async function requestProof({context,text,image}){
  const headers={"Content-Type":"application/json"},token=window.Maths2Account?.accessToken;if(token)headers.Authorization="Bearer "+token;
  const failure=problem=>new Error(problem.title.toLowerCase()+". "+problem.message);
  let response;
- try{response=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({mode:"proof_review",exercise:context,context,messages:[{role:"user",text}],text,image})});}
+ try{response=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({mode:"proof_review",exercise:context,context,messages:[{role:"user",text}],text:text+TUTOR.languageRule(aiLanguage()),image})});}
  catch(error){throw failure(TOOLS.classifyProblem({kind:"network"}));}
  const data=await response.json().catch(()=>null);
  if(!response.ok||!data?.reply)throw failure(TOOLS.classifyProblem({status:response.ok?502:response.status,code:data?.code,error:data?.error||"réponse illisible"}));
@@ -720,7 +720,7 @@ const proofExercise=id=>{const e=EXERCISES.find(item=>item.id===id);return e?{..
 const proofFlow=window.MathEvoProofFlow({
  $,esc,typeset,toast,save:()=>save(),persistSoon:()=>persistSoon(),getState:()=>state,isDemo:DEMO_TUTOR,request:requestProof,
  assistFor:id=>assistFor(id),
- onReport:id=>{go("exercises");openExercise(id);requestAnimationFrame(()=>$("#proofReport")?.scrollIntoView({behavior:"smooth",block:"start"}));}
+ onReport:id=>{go("exercises");openExercise(id);requestAnimationFrame(()=>$("#proofReport")?.scrollIntoView({behavior:window.MathEvoPrefs.scrollBehavior(),block:"start"}));}
 });
 function openTutorWithContext(message,context=null){tutorHintLevel=0;$("#tutorHintState").textContent="";
  activeTutorContext=context;
@@ -733,12 +733,14 @@ function openTutorWithContext(message,context=null){tutorHintLevel=0;$("#tutorHi
  $("#tutorStatus").textContent="Contexte préparé : tu peux préciser ta question avant l'envoi.";
 }
 // Le niveau et les notions fragiles ne sont transmis que si le profil adaptatif est activé.
+// Langue des textes générés : celle de l'interface, sauf choix explicite dans le tuteur.
+const aiLanguage=()=>{const chosen=state.prefs?.aiLanguage;return chosen&&chosen!=="auto"?chosen:window.MathEvoPrefs.get().language;};
 function tutorRules(context,question){
  const profile=adaptiveOn()?state.adaptive:null;
  const weak=profile?ADAPT.overview(profile,TOPICS).filter(x=>x.mastery.level==="emerging").map(x=>x.topic.title):[];
  const found=TUTOR.findTopic(TOPICS,context,question);
  const level=profile&&found?ADAPT.estimate(profile,found.id).level:null;
- return TUTOR.instructions({level:context?.level||profile?.level||"",weak,topic:found,hintLevel:tutorHintLevel,wantsSolution:tutorWantsSolution,explain:activeMode==="concept",mastery:level,language:state.prefs?.tutorLanguage});
+ return TUTOR.instructions({level:context?.level||profile?.level||"",weak,topic:found,hintLevel:tutorHintLevel,wantsSolution:tutorWantsSolution,explain:activeMode==="concept",mastery:level,language:aiLanguage()});
 }
 const isolatedRequest=context=>["proof_review_exercise","intelligent_exam","intelligent_exam_correction","exam_photo_correction","colle","colle_correction"].includes(context?.type);
 async function sendChat(){
@@ -794,7 +796,7 @@ async function sendChat(){
   const requestHeaders={"Content-Type":"application/json"};const authToken=window.Maths2Account?.accessToken;if(authToken)requestHeaders.Authorization="Bearer "+authToken;
   const exerciseContext=["exercise","proof_review_exercise"].includes(contextAtSend?.type)?contextAtSend:null;
   const reviewInstructions=contextAtSend?.type==="intelligent_exam"?"\n\nLe sujet doit être original, cohérent, autonome, sans ambiguïté et de longueur compatible avec 2 pages maximum. Ne donne pas le corrigé.":contextAtSend?.type==="colle"?"\n\nLe sujet doit être conforme à une colle de CPGE Sup/Spé : hypothèses explicites, questions progressives, une question de cours à démontrer, un exercice principal et une relance, sans corrigé.":contextAtSend?.type==="colle_correction"?"\n\nÉvalue la maîtrise des définitions, la rigueur, la qualité des justifications et la progression orale. Signale la première erreur et les trois axes de progrès.":"";
-  const requestText=modes[activeMode]+(contextAtSend?"\n\nContexte pédagogique : "+JSON.stringify(contextAtSend)+". Adapte ton explication à ce cours ou à cet exercice, ainsi qu’au niveau indiqué.":"")+reviewInstructions+"\n\nConsignes de rigueur : annoncer les hypothèses avant chaque théorème ; vérifier toutes les hypothèses ; distinguer implication et équivalence ; justifier chaque calcul ; ne jamais inventer un résultat. Adapter le vocabulaire au niveau Terminale, L1, L2, Sup ou Spé indiqué par l’étudiant. En cas d’incertitude, le signaler."+(["tutor","concept"].includes(activeMode)&&!isolatedRequest(contextAtSend)?tutorRules(contextAtSend,outgoing):"")+"\n\nDemande de l’étudiant : "+outgoing;
+  const requestText=modes[activeMode]+(contextAtSend?"\n\nContexte pédagogique : "+JSON.stringify(contextAtSend)+". Adapte ton explication à ce cours ou à cet exercice, ainsi qu’au niveau indiqué.":"")+reviewInstructions+"\n\nConsignes de rigueur : annoncer les hypothèses avant chaque théorème ; vérifier toutes les hypothèses ; distinguer implication et équivalence ; justifier chaque calcul ; ne jamais inventer un résultat. Adapter le vocabulaire au niveau Terminale, L1, L2, Sup ou Spé indiqué par l’étudiant. En cas d’incertitude, le signaler."+(["tutor","concept"].includes(activeMode)&&!isolatedRequest(contextAtSend)?tutorRules(contextAtSend,outgoing):"")+(["tutor","concept"].includes(activeMode)&&!isolated?"":TUTOR.languageRule(aiLanguage()))+"\n\nDemande de l’étudiant : "+outgoing;
   const failed=problem=>Object.assign(new Error(problem.title),{problem});
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
   let res,raw;
@@ -1229,7 +1231,7 @@ function init(){
  $("#tutorImage").onchange=async e=>{const f=e.target.files?.[0];if(!f)return;if(f.size>8*1024*1024){toast("Fichier limité à 8 Mo.");e.target.value="";return}try{if(f.type==="application/pdf"||f.name.toLowerCase().endsWith(".pdf")){if(window.Maths2Account?.isPremium!==true&&!DEMO_TUTOR){$("#accountOpen")?.click();e.target.value="";toast("L’import et la correction de sujets PDF sont réservés à Premium.");return}if(!window.pdfjsLib)throw new Error("Le lecteur PDF n’est pas chargé. Réessaie dans quelques secondes.");window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";const pdf=await window.pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;if(pdf.numPages>2)throw new Error("Le sujet doit contenir 2 pages maximum.");const pages=[];let totalHeight=0,maxWidth=0;for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),viewport=page.getViewport({scale:1.3});pages.push(page);totalHeight+=viewport.height;maxWidth=Math.max(maxWidth,viewport.width)}const scale=Math.min(1,1800/maxWidth,2600/totalHeight),canvas=document.createElement("canvas");canvas.width=Math.round(maxWidth*scale);canvas.height=Math.round(totalHeight*scale);const ctx=canvas.getContext("2d");let y=0;for(const page of pages){const vp=page.getViewport({scale:1.3*scale});await page.render({canvasContext:ctx,viewport:vp,transform:[1,0,0,1,0,y]}).promise;y+=vp.height}chatImage=canvas.toDataURL("image/jpeg",.78);$("#uploadName").textContent=f.name+" · "+pdf.numPages+" page(s) · prêt";$("#chatInput").value="Analyse ce sujet d’établissement et corrige directement chaque question avec une solution rigoureuse, en indiquant les erreurs classiques et les points de méthode.";activeMode="proof_review";$$(".mode").forEach(b=>b.classList.toggle("active",b.dataset.mode==="proof_review"))}else{chatImage=await resizeImage(f);$("#uploadName").textContent=f.name+" · prête"}}catch(err){chatImage=null;$("#uploadName").textContent="Aucun fichier joint";toast(err.message||"Lecture du fichier impossible.");e.target.value=""}};
  if(state.lastDay!==new Date().toDateString()){const yesterday=new Date(Date.now()-86400000).toDateString();state.streak=state.lastDay===yesterday?state.streak+1:1;state.lastDay=new Date().toDateString();save()}
  const language=$("#tutorLanguage");
- if(language){language.value=state.prefs?.tutorLanguage||"fr";language.onchange=()=>{state.prefs={...state.prefs,tutorLanguage:language.value==="en"?"en":"fr"};persist();};}
+ if(language){language.value=state.prefs?.aiLanguage||"auto";language.onchange=()=>{state.prefs={...state.prefs,aiLanguage:language.value};persist();};}
  $("#startIntelligentExam")?.addEventListener("click",startIntelligentExam);
  $("#submitIntelligentExam")?.addEventListener("click",submitIntelligentExam);
  $("#importExamUrl")?.addEventListener("click",importExamSubjectUrl);
@@ -1268,7 +1270,8 @@ document.addEventListener("click",event=>{
  const studyAction=event.target.closest("#exerciseStudyActions [data-study-action]");
  if(studyAction){const action=studyAction.dataset.studyAction;if(action==="exercises"){activeExerciseStage="browser";activeExerciseDifficulty=null;activeExercise=null;$("#exerciseSearch").value="";renderExercises();animateContent($("#exerciseTopicsView"));}else openStudySubview(action);return;}
 });
-document.addEventListener("maths2:profile-updated",()=>renderDashboard());
+window.MathEvoPrefs.onChange(()=>{if(state.adaptive)renderDashboard();});
+ document.addEventListener("maths2:profile-updated",()=>renderDashboard());
 document.addEventListener("maths2:subscription-updated",()=>{renderTutorGate();if(state.adaptive)renderDashboard();if($("#view-exercises")?.classList.contains("active"))renderExercises();if($("#view-progress")?.classList.contains("active"))renderProgress();});
  document.addEventListener("DOMContentLoaded",init);
 })();

@@ -8,7 +8,7 @@
     summary.textContent = "Refusé : ces tests ne s'exécutent que sur un serveur local.";
     return;
   }
-  const KEYS = ["maths4_studio_v1", "maths4_studio_v1__illisible", "maths4_studio_v1__avant_remplacement", "maths2_profile_v1", "maths2_sync_v1"];
+  const KEYS = ["maths4_studio_v1", "maths4_studio_v1__illisible", "maths4_studio_v1__avant_remplacement", "maths2_profile_v1", "maths2_sync_v1", "mathevo_prefs_v1"];
   const original = KEYS.map(k => [k, localStorage.getItem(k)]);
   const frame = document.getElementById("app"), results = [], errors = [], aiCalls = [];
   const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -578,8 +578,8 @@
     });
     await test("mission : la langue des explications est transmise et mémorisée", async () => {
       const select = q("#tutorLanguage"); select.value = "en"; select.dispatchEvent(new w.Event("change")); aiReply = "Answer."; aiCalls.length = 0; await send("explain limits");
-      check(aiCalls[0].text.includes("Réponds en anglais"), "consigne absente"); check(state().prefs.tutorLanguage === "en", "non mémorisée");
-      select.value = "fr"; select.dispatchEvent(new w.Event("change"));
+      check(aiCalls[0].text.includes("Réponds en anglais"), "consigne absente"); check(state().prefs.aiLanguage === "en", "non mémorisée");
+      select.value = "auto"; select.dispatchEvent(new w.Event("change"));
     });
     await test("mission : diagnostic de diagonalisation, blocage localisé et remédiation", async () => {
       await boot(); premium(); await openCourse("eigenvalues"); q("#topicDiagnose").click(); await wait(700); check(q("#courseSkill .skill-card mjx-container") && !q("#courseSkill mjx-merror"), "formules non composées");
@@ -621,6 +621,77 @@
         if (q("#courseSkill mjx-merror")) wide.push(id + " : formule en erreur");
       }
       check(!wide.length, wide.join(", ")); await boot();
+    });
+    /* ---------- Paramètres ---------- */
+    const html = () => d.documentElement;
+    const pick = async (name, value) => { const input = q('input[name="pref-' + name + '"][value="' + value + '"]'); input.click(); await wait(150); };
+    const setLanguage = async code => { const select = q("#prefLanguage"); select.value = code; select.dispatchEvent(new w.Event("change")); await wait(400); };
+    const prefs = () => JSON.parse(localStorage.getItem("mathevo_prefs_v1"));
+
+    await test("paramètres : accessibles depuis le menu et le profil", async () => {
+      await boot(); await nav("settings"); check(view() === "settings" && qq(".setting-panel").length === 5, "page absente");
+      await nav("home"); q("button.profile").click(); await wait(300); check(view() === "settings", "profil inopérant");
+    });
+    await test("paramètres : thème, contraste, taille et animations s'appliquent et persistent", async () => {
+      await nav("settings"); await pick("theme", "light"); check(html().dataset.theme === "light" && w.getComputedStyle(html()).filter.includes("invert"), "thème clair");
+      await pick("contrast", "high"); await pick("text", "large"); await pick("motion", "off");
+      check(w.getComputedStyle(q("#view-settings")).zoom === "1.15", "taille : " + w.getComputedStyle(q("#view-settings")).zoom);
+      check(w.getComputedStyle(q(".setting-option")).transitionDuration === "0s" && w.MathEvoPrefs.scrollBehavior() === "auto", "animations actives");
+      await boot("#settings");
+      check(html().dataset.theme === "light" && html().dataset.contrast === "high" && html().dataset.text === "large" && html().dataset.motion === "off", "perdu au rechargement");
+      check(q('input[name="pref-theme"][value="light"]').checked, "choix non coché");
+      await pick("theme", "system"); check(["light", "dark"].includes(html().dataset.theme), "thème système");
+      await pick("theme", "dark"); await pick("contrast", "normal"); await pick("text", "normal"); await pick("motion", "on");
+      check(w.getComputedStyle(html()).filter === "none", "filtre resté actif");
+      const head = d.head.innerHTML; check(head.indexOf("prefs.js") < head.indexOf("style.css"), "préférences appliquées après le style");
+    });
+    await test("paramètres : cinq langues traduites, retour exact au français, choix conservé", async () => {
+      await boot("#settings"); const french = () => qq(".nav-link").map(b => b.textContent.trim()).join("|") + q("#view-settings h1").textContent;
+      const original = french(), problems = [];
+      for (const [code, word] of [["en", "Settings"], ["es", "Ajustes"], ["pt", "Configurações"], ["de", "Einstellungen"], ["it", "Impostazioni"]]) {
+        await setLanguage(code);
+        if (q("#view-settings h1").textContent !== word || html().lang !== code) problems.push(code + " : " + q("#view-settings h1").textContent);
+        const index = w.MathEvoI18n.buildIndex(w.MathEvoLocales), walker = d.createTreeWalker(q("#view-settings"), 4);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          const text = n.nodeValue.trim();
+          if (w.MathEvoLocales.some(row => row[0] === text && row[w.MathEvoI18n.ORDER.indexOf(code) + 1] !== text)) problems.push(code + " non traduit : " + text);
+        }
+      }
+      await setLanguage("en"); await boot("#home");
+      check(q('.nav-link[data-view="courses"]').textContent.includes("Courses") && q('[data-summary="known"] .eyebrow').textContent === "WHAT I HAVE MASTERED", "accueil non traduit après rechargement");
+      check(q("#crumb").textContent === "Overview", "fil d'Ariane : " + q("#crumb").textContent);
+      await nav("settings"); await setLanguage("fr"); check(french() === original, "retour au français inexact : " + french());
+      check(!problems.length, problems.slice(0, 6).join(" ; "));
+    });
+    await test("paramètres : le tuteur suit la langue de l'interface et ses erreurs sont traduites", async () => {
+      await nav("settings"); await setLanguage("es"); premium(); await nav("tutor"); q("#clearChat").click(); aiReply = "Respuesta."; aiCalls.length = 0;
+      q("#chatInput").value = "ayuda con límites"; q("#sendChat").click(); await wait(700); check(aiCalls[0].text.includes("Réponds en espagnol"), "langue non transmise");
+      aiStatus = 500; aiError = ""; q("#chatInput").value = "otra"; q("#sendChat").click(); await wait(700); aiStatus = 200;
+      check(q(".chat-problem b").textContent === "Tutor temporalmente averiado", "erreur : " + q(".chat-problem b")?.textContent);
+      await nav("settings"); await setLanguage("fr");
+    });
+    await test("paramètres : invité puis connecté, enregistrement sur le compte et échec géré", async () => {
+      await boot("#settings"); check(q('[data-setting="account"]').textContent.includes("Mode invité") && !q('[data-action="signout"]'), "invité");
+      const saved = []; let fail = false;
+      w.Maths2Account = { isPremium: false, accessToken: "jeton-fictif", email: "eleve@example.test", scheduleSync() {}, savePreferences: async p => { if (fail) throw new Error("panne"); saved.push(p); } };
+      d.dispatchEvent(new w.CustomEvent("maths2:subscription-updated")); await wait(200);
+      check(q('[data-setting="account"]').textContent.includes("eleve@example.test") && q('[data-action="signout"]'), "état connecté");
+      await pick("text", "small"); await wait(1100); check(saved.length === 1 && saved[0].text === "small" && !JSON.stringify(saved[0]).includes("jeton"), "non enregistré sur le compte");
+      fail = true; await pick("text", "normal"); await wait(1100); check(q(".setting-status").textContent.includes("a échoué") && prefs().text === "normal", "échec mal géré");
+      d.dispatchEvent(new w.CustomEvent("maths2:preferences", { detail: { theme: "light", language: "fr", updatedAt: Date.now() + 5000 } })); await wait(200);
+      check(html().dataset.theme === "light", "réglage du compte ignoré"); await pick("theme", "dark");
+    });
+    await test("paramètres : anglais et allemand en grand texte sans débordement à 375 px", async () => {
+      const wide = [];
+      for (const code of ["en", "de"]) {
+        localStorage.setItem("mathevo_prefs_v1", JSON.stringify({ language: code, text: "large", theme: "dark" }));
+        await boot("", 375);
+        const measure = name => { const extra = d.documentElement.scrollWidth - d.documentElement.clientWidth; if (extra > 2) wide.push(code + " " + name + " +" + extra); };
+        for (const name of ["home", "settings", "tutor", "courses", "exercises", "review", "progress"]) { await nav(name); await wait(200); measure(name); }
+        q("#accountOpen").click(); await wait(200); const dialog = q("#accountModal .account-dialog"); if (dialog.scrollWidth - dialog.clientWidth > 2) wide.push(code + " compte"); q("#accountClose").click();
+      }
+      localStorage.setItem("mathevo_prefs_v1", JSON.stringify({ language: "fr" })); await boot();
+      check(!wide.length, wide.join(", "));
     });
     await test("révisions : une carte mémoire se retourne et s'évalue", async () => {
       await nav("review"); q('[data-review-category="Analyse"]').click(); await wait(150); q('[data-review-level="L1"]').click(); await wait(150);
