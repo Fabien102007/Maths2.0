@@ -24,10 +24,11 @@ jobs:
         run: |
           for file in *.js adaptive-engine/*.js lab/*.js; do node --check "$file"; done
           node --input-type=module --check < backend/worker.js
+          node --input-type=module --check < backend/tutor-worker.js
       - name: Validate product content and local resources
         run: node scripts/validate-content.cjs
       - name: Run unit tests
         run: |
           node adaptive-engine/tests.js
           node adaptive-engine/integration-tests.js
-          node --test tests/unit.test.cjs tests/account.test.cjs tests/proof.test.cjs tests/lab.test.cjs tests/profiles.test.cjs
+          node --test tests/unit.test.cjs tests/account.test.cjs tests/proof.test.cjs tests/lab.test.cjs tests/profiles.test.cjs tests/tutor.test.cjs

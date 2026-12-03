@@ -41,10 +41,18 @@
     return out.trim();
   }
 
-  function instructions({ level, weak, topic, hintLevel, wantsSolution, explain }) {
+  const DETAIL = {
+    emerging: "La notion est fragile : décompose en petites étapes et rappelle la définition utile avant de l'employer.",
+    developing: "La notion est en cours d'acquisition : justifie les étapes clés, sans tout détailler.",
+    proficient: "La notion est acquise : sois bref sur les bases et exige davantage de rigueur.",
+    secure: "La notion est solide : propose un point de vue plus exigeant ou un cas limite."
+  };
+
+  function instructions({ level, weak, topic, hintLevel, wantsSolution, explain, mastery, language }) {
     const lines = ["", "", "RÈGLES DU TUTEUR MATHEVO."];
     lines.push("Niveau de l'élève : " + (level || "non précisé — demande-le si cela change la réponse") + ". N'utilise pas d'outils hors de ce niveau sans le signaler.");
     if (weak?.length) lines.push("Notions signalées fragiles par son suivi : " + weak.slice(0, 4).join(", ") + ". Vérifie le prérequis concerné s'il intervient, sans en faire la liste à l'élève.");
+    if (DETAIL[mastery]) lines.push(DETAIL[mastery]);
     if (explain) {
       lines.push("Explique la notion demandée, puis pose une question de compréhension. Ne résous pas l'exercice de l'élève à sa place.");
     } else if (wantsSolution) {
@@ -55,6 +63,11 @@
     }
     lines.push("Si l'élève montre une idée fausse (réciproque, hypothèse oubliée, quantificateurs inversés, raisonnement circulaire), nomme-la précisément et propose un contre-exemple ou une question qui la fait apparaître.");
     lines.push("N'invente aucun résultat. En cas d'incertitude, dis-le.");
+    // Résultat et raisonnement sont jugés séparément : une bonne réponse par une méthode fausse ne suffit pas.
+    lines.push("Si l'élève propose une réponse ou un raisonnement, commence par une ligne exactement de la forme « VERDICT | resultat: juste|faux|absent | raisonnement: valide|incomplet|invalide|absent ». Un résultat juste obtenu par une méthode fausse a un raisonnement invalide. Puis cite la première étape incorrecte ou injustifiée, explique pourquoi la méthode échoue, et laisse l'élève la corriger. Ne considère l'exercice terminé que si le raisonnement est valide et que l'élève a répondu à une question de vérification.");
+    // Les contrôles ne sont demandés que lorsque la réponse contient déjà les calculs : ils ne doivent rien dévoiler.
+    if (wantsSolution || explain) lines.push("À la toute fin, pour les calculs importants que tu affirmes (variable x), ajoute au plus 6 lignes, une par calcul, sous l'une de ces formes exactes : « CONTROLE | egal | expression | expression », « CONTROLE | derivee | f | f' », « CONTROLE | primitive | f | F », « CONTROLE | limite | f | a | valeur » (a et valeur peuvent être +inf ou -inf), « CONTROLE | integrale | f | a | b | valeur ». Écris en texte simple, sans LaTeX : 3*x^2 - 2, sqrt(x), ln(x), exp(x), sin(x), pi. N'ajoute aucune ligne si rien ne s'y prête.");
+    if (language === "en") lines.push("Réponds en anglais, quelle que soit la langue du cours. Quand un terme technique apparaît pour la première fois, ajoute entre parenthèses le terme français. Les lignes VERDICT et CONTROLE gardent exactement leur forme ci-dessus.");
     const excerpt = courseExcerpt(topic);
     if (excerpt) lines.push("Extrait du cours MathEvo « " + topic.title + " » (référence à utiliser s'il est pertinent, avec ses notations ; sinon ignore-le) :\n" + excerpt);
     return lines.join("\n");

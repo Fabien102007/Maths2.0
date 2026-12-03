@@ -911,3 +911,34 @@ ol.proof-steps{list-style:none;padding:0;margin:0}.proof-step-title{display:bloc
 .video-rates button[aria-pressed="true"]{border-color:#8c81ed;background:#29274d;color:#eeeaff}
 .video-equation{margin:12px 0 6px;max-width:100%;overflow-x:auto;overflow-y:hidden;font-size:14px;line-height:2}
 .video-description{margin:0;font-size:12px;line-height:1.7;color:var(--muted)}
+
+/* Tableau de bord en trois réponses */
+.summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-bottom:22px;align-items:stretch}
+.summary-card{display:flex;flex-direction:column;min-width:0}.summary-card h3{margin:8px 0 10px;font-size:17px;overflow-wrap:anywhere}
+.summary-card ul{list-style:none;margin:0 0 8px;padding:0}.summary-card li button{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--text);padding:8px 0;font-size:12px;cursor:pointer;min-height:36px}
+.summary-card p{font-size:12px;line-height:1.6;margin:0 0 6px}.summary-card small{color:var(--muted);font-size:11px;line-height:1.5}.summary-card .btn{margin-top:auto;align-self:flex-start}
+@media(max-width:900px){.summary-grid{grid-template-columns:minmax(0,1fr)}}
+/* Tuteur : connexion, contexte, erreurs, verdict et contrôles */
+.tutor-gate,.tutor-context,.chat-problem{margin:10px 14px;padding:11px 13px;border:1px solid var(--line);border-radius:11px;font-size:12px;line-height:1.6;min-width:0}
+.tutor-gate{display:flex;flex-wrap:wrap;gap:9px;align-items:center;justify-content:space-between;border-left:3px solid #f3bd69}
+.tutor-gate[hidden],.tutor-context[hidden]{display:none}
+.tutor-context{border-left:3px solid #48c9e5}.tutor-context-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.tutor-context-head small{display:block;color:var(--muted)}.tutor-context-body{max-height:180px;overflow:auto}
+.chat-problem{border-color:#f2808f;margin:10px 0}.chat-problem p{margin:5px 0}
+.tutor-language{margin-left:auto;display:inline-flex;gap:6px;align-items:center;font-size:11px;color:var(--muted)}.tutor-language select{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px}.tutor-language option{background:#111d31}
+.tutor-verdict,.tutor-checks{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:12px;line-height:1.6}
+.tutor-verdict span{display:block}.tutor-verdict.is-complete{border-left:3px solid #57d6a2}.tutor-verdict.is-open{border-left:3px solid #f3bd69}
+.tutor-checks ul{list-style:none;margin:7px 0;padding:0}.tutor-checks li{display:flex;gap:9px;padding:6px 0;border-bottom:1px solid var(--line)}.tutor-checks li>div{min-width:0}.tutor-checks code{display:block;overflow-wrap:anywhere}.tutor-checks small{color:var(--muted)}.tutor-checks i{font-style:normal;font-weight:800}
+.check-ok i{color:#57d6a2}.check-contradiction i,.check-contradiction small{color:#f2808f}.check-unknown i{color:#f3bd69}
+.tutor-caveat{margin-top:7px;color:var(--muted);font-size:10px}
+/* Diagnostic ciblé et questions de compréhension */
+.skill-host{margin-top:13px;min-width:0}.skill-host[hidden]{display:none}
+.skill-card{border:1px solid var(--line);border-radius:13px;padding:15px;min-width:0;text-align:left}.skill-card h3{margin:8px 0 12px;font-size:16px}
+.skill-question{font-size:14px;line-height:1.9;margin:9px 0 12px;overflow-x:auto}
+.skill-choices{display:grid;gap:8px}.skill-choice{min-height:44px;width:100%;text-align:left;padding:10px 13px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--text);font-size:13px;line-height:1.7;cursor:pointer;overflow-x:auto}
+.skill-choice:hover:not(:disabled){border-color:#8c81ed}.skill-choice:disabled{cursor:default;opacity:.75}.skill-choice.is-right{border-color:#57d6a2;opacity:1}.skill-choice.is-wrong{border-color:#f2808f;opacity:1}
+.skill-feedback{margin-top:12px;font-size:13px;line-height:1.7}.skill-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.skill-steps{list-style:none;margin:0 0 12px;padding:0}.skill-steps li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px}
+.skill-ok b{color:#57d6a2}.skill-unsure b{color:#f3bd69}.skill-work b{color:#f2808f}.skill-remedy{font-size:13px;line-height:1.8}
+.chat{height:clamp(430px,64vh,700px)}.summary-card small+.btn{margin-top:12px}
+@media(max-width:480px){.chat{height:clamp(390px,62vh,560px)}.tutor-language{margin-left:0}}
+.skill-question,.skill-choice{overflow-y:hidden}.skill-question{padding-block:2px}

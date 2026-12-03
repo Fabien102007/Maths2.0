@@ -5,7 +5,7 @@ const DEMO_TUTOR = new URLSearchParams(window.location.search).get("demoTutor")=
 const KEY="maths4_studio_v1";
 const ADAPT=window.MathEvoAdapter,ADAPT_UI=window.MathEvoAdaptiveUI,PROOF=window.MathEvoProof;
 const {esc,typeset,typesetExercise,richText,lessonText,proofMarkup,exerciseRichText}=window.MathEvoRender;
-const blank=()=>({mastered:[],solved:[],attempts:{},reviews:{},cardReviews:{},drafts:{},notes:{},proofReviews:[],proofPriorities:{},activeExam:null,activeColle:null,colleDraft:"",diagnostic:null,examDraft:"",sessions:0,reviewCount:0,lastDay:"",streak:0,colleCursor:0,adaptive:null,assist:{}});
+const blank=()=>({mastered:[],solved:[],attempts:{},reviews:{},cardReviews:{},drafts:{},notes:{},proofReviews:[],proofPriorities:{},activeExam:null,activeColle:null,colleDraft:"",diagnostic:null,examDraft:"",sessions:0,reviewCount:0,lastDay:"",streak:0,colleCursor:0,adaptive:null,assist:{},prefs:{tutorLanguage:"fr"}});
 const STORE=window.MathEvoStore;
 const loaded=STORE.load(localStorage,blank);
 let state=loaded.state;
@@ -13,7 +13,9 @@ let reviewQualityByTopic={};
 let activeTopic=null,activeCourseCategory=null,activeCourseLevel=null,activeExercise=null,activeExerciseCategory=null,activeExerciseLevel=null,activeExerciseTrack=null,activeExerciseTopic=null,activeExerciseDifficulty=null,activeExerciseStage="levels",activeMode="tutor",chatHistory=[],chatImage=null,activeTutorContext=null,reviewQueue=[],reviewIndex=0,reviewFlipped=false,activeReviewCategory=null,activeReviewLevel=null,activeReviewMode=null,pendingExamCopyImage=null;
 /* Photo destinée à MathEvo Proof : liée à un exercice précis, jamais partagée avec le tuteur. */
 let proofAttachment=null;
-const TUTOR=window.MathEvoTutor;
+const TUTOR=window.MathEvoTutor,TOOLS=window.MathEvoTutorTools,SKILLS=window.MathEvoSkills;
+// Une génération de sujet qui a échoué reste liée à son texte : une autre question ne doit pas la réutiliser.
+let pendingIsolated=null;
 let tutorHintLevel=0,tutorWantsSolution=false;
 let storageWarned=0,typingTimer=null,syncDelay=null;
 function persist(){
@@ -63,6 +65,7 @@ function sanitizeImportedState(){
  if(image&&!/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+\/=]+$/.test(image))delete state.activeExam.subjectImage;
  Object.values(state.attempts||{}).forEach(a=>{if(a){a.total=Number(a.total)||0;a.independent=Number(a.independent)||0;a.lastScore=Number(a.lastScore)||0;}});
  ["sessions","reviewCount","streak"].forEach(k=>{state[k]=Number(state[k])||0;});
+ state.prefs={tutorLanguage:state.prefs?.tutorLanguage==="en"?"en":"fr"};
 }
 // Planification utilisée quand le profil adaptatif est désactivé, ou pour un ajout manuel.
 function recordEvidence(input,options){
@@ -128,6 +131,29 @@ function supportMarkup(e,support){
  const method=support.key==="guided"?topic(e.topic)?.methods?.[0]:null;
  return '<div class="ad-support ad-support-'+support.key+'"><b>'+esc(support.label)+'</b><span>'+esc(support.text)+'</span>'+(method?'<div class="ad-support-method"><b>Méthode à revoir :</b> '+richText(method)+'</div>':'')+'</div>';
 }
+// Exercice proposé pour vérifier une remédiation.
+function practiceTopic(id){
+ const level=adaptiveOn()?ADAPT.estimate(state.adaptive,id).level:null;
+ const picked=adaptiveOn()?ADAPT.selectExercise(id,level,state.adaptive,EXERCISES,{premium:premiumNow()}):null;
+ const exercise=picked?.exercise||EXERCISES.find(e=>e.topic===id&&(premiumNow()||e.difficulty!=="Avancé"));
+ if(exercise)adaptiveContext().openExercise(exercise.id);else{go("exercises");toast("Aucun autre exercice disponible sur cette notion aujourd'hui.");}
+}
+const skillsUI=window.MathEvoSkillsUI({
+ esc,typeset:typesetExercise,
+ events:()=>adaptiveOn()?state.adaptive.events:[],
+ record:(chapter,id,correct,error)=>{recordEvidence({topic:chapter,itemId:"q:"+id,score:correct?1:0,errorTags:correct||!error?[]:[error],source:"recall"});save();},
+ openCourse:id=>adaptiveContext().openCourse(id),
+ openLab:id=>LAB.openExperience(id,()=>go("visuals")),
+ nextExercise:practiceTopic
+});
+// Un résultat juste ne suffit pas si la question de compréhension échoue : la réussite devient « avec aide ».
+function downgradeSuccess(e,recorded,error,newlySolved){
+ if(recorded){recorded.independent=false;recorded.errorTags=error?[error]:[];const review=ADAPT.reviewFor(state.adaptive,e.topic);if(review)state.reviews[e.topic]=review;}
+ if(newlySolved)state.solved=state.solved.filter(id=>id!==e.id);
+ const legacy=state.attempts[e.topic];
+ if(legacy){legacy.independent=0;legacy.lastScore=0.5;const last=legacy.history?.[legacy.history.length-1];if(last&&last.exerciseId===e.id)last.score=0.5;}
+ save();
+}
 function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2600)}
 // Réutilise une transition courte pour chaque changement de niveau ou de contenu.
 function animateContent(el){
@@ -153,6 +179,7 @@ function go(view,options){
  if(view==="exams")renderExamView();
  if(view==="colles")renderColleView();
  if(view==="progress")renderProgress();
+ if(view==="tutor"){renderTutorGate();renderTutorContext();}
  if(view==="visuals")LAB.show();else LAB.pause();
  $$("video").forEach(video=>{if(!video.closest("#view-"+view))video.pause();});
  if(view==="review"){activeReviewCategory=null;activeReviewLevel=null;renderReviewStart();}
@@ -163,13 +190,28 @@ function renderDashboard(){
  const firstName=profile.guest===true?'':String(profile.firstName||'').trim();
  const greeting=$('#homeGreeting');
  if(greeting)greeting.innerHTML=firstName?'Bonjour '+esc(firstName)+' !<br><em>Prêt(e) à progresser ?</em>':'Bonjour !<br><em>Prêt(e) à progresser ?</em>';
- const count=TOPICS.filter(t=>mastered(t.id)).length,solved=state.solved.length,due=dueTopics().length,pct=Math.round(100*count/TOPICS.length);
- $("#statMastered").textContent=count+"/"+TOPICS.length;$("#masteryRate").textContent=pct+" %";$("#statSolved").textContent=solved;$("#statDue").textContent=due;$("#statSessions").textContent=state.sessions;$("#streak").textContent=state.streak;
+ const pct=Math.round(100*TOPICS.filter(t=>mastered(t.id)).length/TOPICS.length);
+ $("#streak").textContent=state.streak;renderSummary();
  $("#todayLabel").textContent=new Intl.DateTimeFormat("fr-FR",{weekday:"long",day:"numeric",month:"long"}).format(new Date());
  const next=chooseNextTopic();$("#dailyTitle").textContent=next?"Travailler : "+next.title:"Entretenir tes acquis";$("#dailyDescription").textContent=next?next.summary:"Toutes les notions ont été travaillées. Profite de cette séance pour consolider les notions déjà vues.";$("#bigProgress").textContent=pct+"%";$("#bigProgressBar").style.width=pct+"%";renderProofPriorities();
  if(adaptiveOn()){ADAPT_UI.renderDaily(adaptiveContext(),currentRecommendation());}
  else{const why=$("#dailyWhy"),meta=$("#dailyMeta"),start=$("#dailyStart");if(why)why.innerHTML="";if(meta)meta.innerHTML="";if(start){start.textContent="Commencer les exercices →";start.onclick=()=>go("exercises");}}
  ADAPT_UI.renderCockpit(adaptiveContext());
+}
+/* Les trois questions du tableau de bord : ce que je maîtrise, ce qu'il reste, quoi faire maintenant. */
+function renderSummary(){
+ const host=$("#homeSummary");if(!host)return;
+ const known=TOPICS.filter(t=>mastered(t.id)),due=dueTopics();
+ const fragile=adaptiveOn()?ADAPT.priorityGaps(state.adaptive,TOPICS).map(x=>x.topic):[];
+ const todo=fragile.concat(due.filter(t=>!fragile.some(f=>f.id===t.id)));
+ const names=list=>'<ul>'+list.slice(0,3).map(t=>'<li><button type="button" data-summary-course="'+t.id+'">'+esc(t.title)+'</button></li>').join("")+(list.length>3?'<li class="subtle">et '+(list.length-3)+' autre(s)</li>':'')+'</ul>';
+ const card=(key,label,title,body)=>'<article class="panel summary-card" data-summary="'+key+'"><div class="eyebrow">'+label+'</div><h3>'+esc(title)+'</h3>'+body+'</article>';
+ const rec=currentRecommendation(),fallback=rec?null:chooseNextTopic();
+ host.innerHTML=card("known","CE QUE JE MAÎTRISE",known.length+" notion(s) sur "+TOPICS.length,known.length?names(known):'<p class="subtle">Pas encore : une notion est acquise après deux exercices différents réussis seul.</p>')+
+  card("todo","CE QUE JE DOIS TRAVAILLER",todo.length?todo.length+" notion(s)":"Rien d’urgent",todo.length?names(todo)+'<small>'+fragile.length+' fragile(s) · '+due.length+' révision(s) due(s)</small>':'<p class="subtle">Aucune lacune repérée ni révision due pour le moment.</p>')+
+  card("next","MA PROCHAINE ACTION",rec?rec.topic.title:fallback?fallback.title:"Entretenir mes acquis",(rec?'<p>'+esc(rec.questionType+" · "+rec.exercise.difficulty)+'</p><small>Les raisons sont détaillées juste en dessous.</small>':'<p class="subtle">Choisis un exercice pour avancer.</p>')+'<button class="btn primary" type="button" id="summaryStart">Commencer →</button>');
+ host.querySelectorAll("[data-summary-course]").forEach(b=>b.onclick=()=>adaptiveContext().openCourse(b.dataset.summaryCourse));
+ $("#summaryStart").onclick=()=>rec?adaptiveContext().openExercise(rec.exercise.id):go("exercises");
 }
 function chooseNextTopic(){
  const due=dueTopics().sort((a,b)=>(state.reviews[a.id]?.due||0)-(state.reviews[b.id]?.due||0))[0];
@@ -264,7 +306,8 @@ function renderTopic(id){
  const prerequisiteMarkup=prerequisites.length?`<div class="course-prerequisites"><b>À connaître avant ce chapitre</b><div>${prerequisites.map(p=>`<button type="button" data-prerequisite="${p.id}">${esc(p.title)} <span>↗</span></button>`).join("")}</div></div>`:"";
  $("#courseDetail").innerHTML = '<button type="button" class="course-back course-back-list" id="courseBackList">← Retour à la liste des cours</button><div class="detail-top"><span class="tag">'+esc(t.category)+' · '+esc(level)+'</span>'+(adaptiveStatus&&adaptiveStatus.level!=="unassessed"?'<span class="ad-chip ad-'+adaptiveStatus.level+'">'+esc(ADAPT.MASTERY_LABELS[adaptiveStatus.level])+'</span>':'')+'</div><h2>'+esc(t.title)+'</h2><p class="lead">'+esc(t.summary)+'</p><p class="course-meta">'+esc(t.chapter||t.category)+' · '+esc(level)+' · '+EXERCISES.filter(e=>e.topic===id).length+' exercice(s)</p>'+prepaRigorNote+
  (Array.isArray(t.lessonSections)?prerequisiteMarkup+'<div class="lesson-reading-note">Cours structuré · Suis les idées dans l’ordre</div>'+keyFacts+lessonMarkup+otherTheorems+videoBlock+exampleBlock+counterBlock+lessonMethods+lessonErrors:
- '<div class="course-roadmap"><div class="course-roadmap-head"><span>PARCOURS DU CHAPITRE</span><small>'+outline.length+' étapes</small></div><div class="course-outline">'+outlineMarkup+'</div></div>'+prerequisiteMarkup+'<h3 id="course-definitions">01 · Définitions essentielles</h3>'+(t.definitions||[]).map(d=>'<div class="definition"><b>'+esc(d[0])+'</b><div class="definition-content">'+richText(d[1])+'</div></div>').join("")+'<h3 id="course-properties">02 · Propriétés à connaître</h3><ul class="property-list">'+(t.properties||[]).map(p=>'<li>'+richText(p)+'</li>').join("")+'</ul>'+(theorems?'<h3 id="course-theorems">03 · Théorèmes et démonstrations</h3>'+theorems:'')+'<h3 id="course-example">'+(theorems?"04":"03")+' · Exemple détaillé</h3><div class="example-box">'+richText(t.example||"Exemple à compléter.")+'</div>'+(methods?'<h3 id="course-methods">Méthodes à maîtriser</h3><ul class="property-list">'+methods+'</ul>':'')+(errors?'<h3>Erreurs classiques à éviter</h3><ul class="common-errors">'+errors+'</ul>':'')+videoBlock)+'</div><div class="detail-actions"><button class="btn primary" id="topicExercise">S’entraîner sur cette notion →</button><button class="btn ghost" id="topicTutor">Demander un indice au tuteur IA</button><button class="btn ghost" id="topicReview">Ajouter aux révisions</button>'+(visual?'<button class="btn ghost" id="topicVisual">Explorer visuellement →</button>':'')+'</div>';
+ '<div class="course-roadmap"><div class="course-roadmap-head"><span>PARCOURS DU CHAPITRE</span><small>'+outline.length+' étapes</small></div><div class="course-outline">'+outlineMarkup+'</div></div>'+prerequisiteMarkup+'<h3 id="course-definitions">01 · Définitions essentielles</h3>'+(t.definitions||[]).map(d=>'<div class="definition"><b>'+esc(d[0])+'</b><div class="definition-content">'+richText(d[1])+'</div></div>').join("")+'<h3 id="course-properties">02 · Propriétés à connaître</h3><ul class="property-list">'+(t.properties||[]).map(p=>'<li>'+richText(p)+'</li>').join("")+'</ul>'+(theorems?'<h3 id="course-theorems">03 · Théorèmes et démonstrations</h3>'+theorems:'')+'<h3 id="course-example">'+(theorems?"04":"03")+' · Exemple détaillé</h3><div class="example-box">'+richText(t.example||"Exemple à compléter.")+'</div>'+(methods?'<h3 id="course-methods">Méthodes à maîtriser</h3><ul class="property-list">'+methods+'</ul>':'')+(errors?'<h3>Erreurs classiques à éviter</h3><ul class="common-errors">'+errors+'</ul>':'')+videoBlock)+'</div><div class="detail-actions"><button class="btn primary" id="topicExercise">S’entraîner sur cette notion →</button><button class="btn ghost" id="topicTutor">Demander un indice au tuteur IA</button><button class="btn ghost" id="topicReview">Ajouter aux révisions</button>'+(visual?'<button class="btn ghost" id="topicVisual">Explorer visuellement →</button>':'')+(SKILLS.has(id)?'<button class="btn secondary" id="topicDiagnose">Diagnostiquer mes difficultés</button>':'')+'</div><div id="courseSkill" class="skill-host" hidden></div>';
+ if($("#topicDiagnose"))$("#topicDiagnose").onclick=()=>skillsUI.diagnose($("#courseSkill"),id);
  $("#courseBackList").onclick=()=>{activeTopic=null;renderCourses();animateContent($("#courseList"));window.scrollTo({top:0,behavior:"smooth"})};
  $$("#courseDetail [data-course-anchor]").forEach(b=>b.onclick=()=>$("#"+b.dataset.courseAnchor)?.scrollIntoView({behavior:"smooth",block:"start"}));
  $$("#courseDetail [data-prerequisite]").forEach(b=>b.onclick=()=>openTopic(b.dataset.prerequisite));
@@ -400,10 +443,10 @@ function renderExercise(id){
  if(!workTimer||workTimer.id!==id)workTimer={id,seconds:0};
  const previousProof=(state.proofReviews||[]).slice().reverse().find(x=>x.exerciseId===id);
  const proofCard=previousProof?'<div class="proof-report-card" id="proofReport"></div>':"";
- $("#exerciseDetail").innerHTML='<button class="exercise-back" id="exerciseBack" type="button">← Tous les exercices</button><div class="detail-top"><span class="tag">'+esc(e.category)+' · '+esc(e.difficulty)+'</span><span class="subtle">'+esc(topic(e.topic)?.title||"")+'</span></div>'+supportNotice+supportMarkup(e,support)+'<h2>'+esc(e.title)+'</h2><div class="question-box">'+exerciseRichText(e.question)+'</div><div class="answer-area"><label for="selfAnswer">Ta démarche (facultatif, pour garder une trace)</label><textarea id="selfAnswer" rows="4" placeholder="Pose les étapes de ton raisonnement…">'+esc(state.drafts?.[id]||"")+'</textarea><div class="exercise-actions"><button class="btn ghost" id="hintBtn">Afficher un indice</button><button class="btn ghost" id="solutionBtn">Voir la correction</button><button class="btn ghost" id="askTutor">Demander de l’aide au tuteur</button></div><div id="hintBox" class="hint-box" hidden></div><div id="solutionBox" class="solution-box" hidden></div></div><div class="proof-submit-panel"><div><b>MathEvo Proof <span class="proof-beta">bêta non validée</span></b><p>1. Ta copie est retranscrite. 2. Tu vérifies le texte. 3. Il est analysé ligne par ligne. La fiabilité de la lecture et de la correction n’a pas encore été mesurée sur de vraies copies.</p></div><div class="exam-import-row"><label class="btn secondary exam-file-label" for="proofPhoto">Ajouter une photo</label><input id="proofPhoto" type="file" accept="image/png,image/jpeg,image/webp"><span id="proofPhotoStatus" class="subtle">'+(proofAttachment?.exerciseId===id?esc(proofAttachment.name)+" · prête":"Aucune photo")+'</span></div><button class="btn primary" id="sendProofReview" type="button">Préparer la retranscription</button><small>Réservé à Premium · une photo est envoyée à l’IA dès ce clic ; un texte tapé n’est envoyé qu’après ta confirmation</small><p id="proofStatus" class="subtle" role="status"></p></div><div class="panel proof-confirm" id="proofConfirm" hidden></div>'+proofCard+'<details class="exercise-notebook-details"><summary>Ouvrir mes notes manuscrites</summary><div id="exerciseNotebook"></div></details><div class="self-check"><b>Évalue ton travail en toute honnêteté</b><p>La validation repose sur ton autonomie, pas sur le simple affichage de la correction.</p><div><button class="rating-btn" data-score="0">À reprendre</button><button class="rating-btn" data-score="1">Avec aide</button><button class="rating-btn" data-score="2">Réussi seul</button></div><div id="errorTypePanel" class="ad-blocker" hidden></div></div>';
+ $("#exerciseDetail").innerHTML='<button class="exercise-back" id="exerciseBack" type="button">← Tous les exercices</button><div class="detail-top"><span class="tag">'+esc(e.category)+' · '+esc(e.difficulty)+'</span><span class="subtle">'+esc(topic(e.topic)?.title||"")+'</span></div>'+supportNotice+supportMarkup(e,support)+'<h2>'+esc(e.title)+'</h2><div class="question-box">'+exerciseRichText(e.question)+'</div><div class="answer-area"><label for="selfAnswer">Ta démarche (facultatif, pour garder une trace)</label><textarea id="selfAnswer" rows="4" placeholder="Pose les étapes de ton raisonnement…">'+esc(state.drafts?.[id]||"")+'</textarea><div class="exercise-actions"><button class="btn ghost" id="hintBtn">Afficher un indice</button><button class="btn ghost" id="solutionBtn">Voir la correction</button><button class="btn ghost" id="askTutor">Demander de l’aide au tuteur</button></div><div id="hintBox" class="hint-box" hidden></div><div id="solutionBox" class="solution-box" hidden></div></div><div class="proof-submit-panel"><div><b>MathEvo Proof <span class="proof-beta">bêta non validée</span></b><p>1. Ta copie est retranscrite. 2. Tu vérifies le texte. 3. Il est analysé ligne par ligne. La fiabilité de la lecture et de la correction n’a pas encore été mesurée sur de vraies copies.</p></div><div class="exam-import-row"><label class="btn secondary exam-file-label" for="proofPhoto">Ajouter une photo</label><input id="proofPhoto" type="file" accept="image/png,image/jpeg,image/webp"><span id="proofPhotoStatus" class="subtle">'+(proofAttachment?.exerciseId===id?esc(proofAttachment.name)+" · prête":"Aucune photo")+'</span></div><button class="btn primary" id="sendProofReview" type="button">Préparer la retranscription</button><small>Réservé à Premium · une photo est envoyée à l’IA dès ce clic ; un texte tapé n’est envoyé qu’après ta confirmation</small><p id="proofStatus" class="subtle" role="status"></p></div><div class="panel proof-confirm" id="proofConfirm" hidden></div>'+proofCard+'<details class="exercise-notebook-details"><summary>Ouvrir mes notes manuscrites</summary><div id="exerciseNotebook"></div></details><div class="self-check"><b>Évalue ton travail en toute honnêteté</b><p>La validation repose sur ton autonomie, pas sur le simple affichage de la correction.</p><div><button class="rating-btn" data-score="0">À reprendre</button><button class="rating-btn" data-score="1">Avec aide</button><button class="rating-btn" data-score="2">Réussi seul</button></div><div id="errorTypePanel" class="ad-blocker" hidden></div><div id="skillPanel" class="skill-host" hidden></div></div>';
  if(previousProof)ADAPT_UI.renderProofReport(adaptiveContext(),$("#proofReport"),previousProof);
  $("#exerciseBack").onclick=()=>{activeExercise=null;renderExercises();animateContent($("#exerciseList"))};
- $("#askTutor").onclick=()=>openTutorWithContext("Je bloque sur cet exercice : "+e.title+"\n\nÉnoncé : "+e.question+"\n\nAide-moi à démarrer par une question ou un indice, sans dévoiler la correction.",{type:"exercise",topic:e.topic,title:e.title,question:e.question,level:exerciseLevelOf(e),difficulty:e.difficulty,category:e.category});
+ $("#askTutor").onclick=()=>{const draft=($("#selfAnswer")?.value||state.drafts?.[id]||"").trim().slice(0,4000);openTutorWithContext(draft?"Voici où j'en suis. Dis-moi si mon raisonnement tient, sans donner la correction.":"Aide-moi à démarrer par une question ou un indice, sans dévoiler la correction.",{type:"exercise",topic:e.topic,title:e.title,question:e.question,level:exerciseLevelOf(e),difficulty:e.difficulty,category:e.category,...(draft?{draft}:{})});};
  $("#proofPhoto").onchange=async event=>{const file=event.target.files?.[0];if(!file)return;if(file.size>8*1024*1024){toast("Photo limitée à 8 Mo.");event.target.value="";return;}try{proofAttachment={exerciseId:id,image:await resizeImage(file),name:file.name};$("#proofPhotoStatus").textContent=file.name+" · prête";}catch(error){proofAttachment=null;toast("Impossible de lire cette photo.");}};
  $("#sendProofReview").onclick=()=>startExerciseProofReview(id);
  proofFlow.render(proofExercise(id));
@@ -419,7 +462,8 @@ function recordAttempt(e,rating){
  const help=assistFor(e.id),assisted=help.hints>0||(help.solution&&!help.finishedFirst);
  const score=rating===2&&assisted?1:rating;
  if(adaptiveOn()){const a=state.attempts[e.topic]||{independent:0,total:0,lastScore:0};a.total++;a.lastScore=score/2;a.history=Array.isArray(a.history)?a.history:[];a.history.push({score:score/2,at:Date.now(),exerciseId:e.id});if(a.history.length>20)a.history.shift();if(score===2)a.independent++;else a.independent=0;state.attempts[e.topic]=a;}
- if(score===2&&!state.solved.includes(e.id))state.solved.push(e.id);
+ const newlySolved=score===2&&!state.solved.includes(e.id);
+ if(newlySolved)state.solved.push(e.id);
  if(score===2&&state.proofPriorities?.[e.topic])state.proofPriorities[e.topic].active=false;
  const durationSec=workTimer&&workTimer.id===e.id?workTimer.seconds:undefined;workTimer=null;
  recordEvidence({topic:e.topic,itemId:e.id,score:score/2,hintLevel:help.hints,assisted,difficulty:e.difficulty,source:"exercise",durationSec});
@@ -427,6 +471,11 @@ function recordAttempt(e,rating){
  delete state.assist[e.id];save();
  $$(".rating-btn").forEach(button=>button.disabled=true);
  if(score<2&&recorded)ADAPT_UI.askErrorTypes(adaptiveContext(),$("#errorTypePanel"),types=>{recorded.errorTags=types;save();});
+ const skillHost=$("#skillPanel");
+ if(skillHost&&SKILLS.has(e.topic)){
+  if(score===2)skillsUI.check(skillHost,e.topic,(correct,error)=>{if(!correct)downgradeSuccess(e,recorded,error,newlySolved);});
+  else{skillHost.hidden=false;skillHost.innerHTML='<button type="button" class="btn secondary" data-diagnose>Trouver ce qui bloque (quelques questions)</button>';skillHost.querySelector("[data-diagnose]").onclick=()=>skillsUI.diagnose(skillHost,e.topic);}
+ }
  toast(rating===2&&score===1?"Enregistré comme « avec aide » : un indice ou la correction a été consulté.":score===2?"Réussite enregistrée. Continue à consolider !":"Tentative enregistrée : la notion reviendra dans ton parcours.");
 }
 function scheduleReview(id,quality=1,notify=true,persist=true){
@@ -515,12 +564,19 @@ function renderReviewStart(){
  $("#reviewModeList").innerHTML=
   '<button type="button" class="course-theme-card review-mode-card" data-review-mode="automatismes"><span class="course-theme-symbol">⚡</span><span><b>Automatismes</b><small>Questions courtes, calculs et réflexes à acquérir. Réponds sans aide, puis vérifie.</small></span><i>'+exerciseCount+' questions →</i></button>'+
   '<button type="button" class="course-theme-card review-mode-card" data-review-mode="memorisation"><span class="course-theme-symbol">⟳</span><span><b>Mémorisation</b><small>Définitions, propriétés et résultats à retrouver de mémoire avec répétition espacée.</small></span><i>'+cardCount+' cartes →</i></button>';
+ const skillTopics=reviewTopics().filter(t=>SKILLS.has(t.id));
+ if(skillTopics.length)$("#reviewModeList").insertAdjacentHTML("beforeend",'<button type="button" class="course-theme-card review-mode-card" data-review-mode="comprehension"><span class="course-theme-symbol">✓</span><span><b>Compréhension</b><small>Reconnaître la bonne méthode et les pièges. Corrigé immédiatement, tes erreurs reviennent en premier.</small></span><i>'+skillTopics.length+' chapitre(s) →</i></button>');
  $$("#reviewModeList [data-review-mode]").forEach(b=>b.onclick=()=>startReviewMode(b.dataset.reviewMode));
 }
 function startReviewMode(mode){
  activeReviewMode=mode;
  $("#reviewThemes").hidden=true;$("#reviewTopicsView").hidden=true;$("#reviewSession").hidden=false;
- if(mode==="memorisation")startReview();else startAutomatismReview();
+ if(mode==="memorisation")startReview();else if(mode==="comprehension")startComprehensionReview();else startAutomatismReview();
+}
+function startComprehensionReview(){
+ const host=$("#reviewCard");
+ const started=skillsUI.practice(host,reviewTopics().map(t=>t.id),(right,total)=>{state.sessions++;state.reviewCount+=total;save();host.innerHTML='<div class="skill-card"><div class="eyebrow">SÉANCE TERMINÉE</div><h3>'+right+' réponse(s) juste(s) sur '+total+'</h3><p class="subtle">Les questions manquées reviendront en premier la prochaine fois.</p><button type="button" class="btn primary" data-review-done>Terminer</button></div>';host.querySelector("[data-review-done]").onclick=()=>renderReviewStart();});
+ if(!started){toast("Aucune question de compréhension à ce niveau pour le moment.");renderReviewStart();}
 }
 function startReview(){
  state.cardReviews=state.cardReviews||{};
@@ -581,11 +637,64 @@ function renderTutorMessage(text,role){
 function scrollChatToBottom(){
  const host=$("#chat");requestAnimationFrame(()=>host.scrollTo({top:host.scrollHeight,behavior:"smooth"}));
 }
-function addChat(role,text){
- chatHistory.push({role,text});const host=$("#chat");
+function addChat(role,text,options){
+ const entry={role,text,...options};
+ chatHistory.push(entry);const host=$("#chat");
  if(host.querySelector(".chat-welcome"))host.innerHTML="";
  const message=renderTutorMessage(text,role);host.append(message);
  typeset(message);scrollChatToBottom();
+ return {entry,node:message};
+}
+function showTutorProblem(problem,retry){
+ const host=$("#chat");
+ host.querySelector(".chat-problem")?.remove();
+ if(host.querySelector(".chat-welcome"))host.innerHTML="";
+ const card=document.createElement("div");card.className="chat-problem";card.setAttribute("role","alert");
+ card.dataset.problem=problem.key;
+ card.innerHTML='<b>'+esc(problem.title)+'</b><p>'+esc(problem.message)+'</p>'+(problem.serviceText?'<p class="subtle">Message du service : '+esc(problem.serviceText)+'</p>':'')+
+  '<div class="skill-actions">'+(problem.action==="account"?'<button type="button" class="btn primary" data-problem-account>Ouvrir mon compte</button>':'')+(retry&&problem.action?'<button type="button" class="btn ghost" data-problem-retry>Réessayer</button>':'')+'</div>'+
+  (problem.detail?'<details><summary>Détail technique</summary><small>'+esc(problem.detail)+'</small></details>':'');
+ host.append(card);
+ const account=card.querySelector("[data-problem-account]");if(account)account.onclick=()=>$("#accountOpen")?.click();
+ const again=card.querySelector("[data-problem-retry]");if(again)again.onclick=()=>sendChat();
+ scrollChatToBottom();
+}
+function renderTutorContext(){
+ const host=$("#tutorContext");if(!host)return;
+ const context=activeTutorContext;
+ if(!context||isolatedRequest(context)){host.hidden=true;host.innerHTML="";return;}
+ host.hidden=false;
+ const kind=context.type==="exercise"?"Exercice joint":context.type==="course"?"Cours joint":"Contexte joint";
+ host.innerHTML='<div class="tutor-context-head"><div><b>'+kind+' : '+esc(context.title||context.topic||"")+'</b><small>'+esc([context.level,context.difficulty,context.draft?"ta démarche est incluse":""].filter(Boolean).join(" · "))+'</small></div><button type="button" class="text-btn" data-context-remove>Retirer</button></div>'+(context.question?'<details><summary>Voir l’énoncé transmis</summary><div class="tutor-context-body">'+exerciseRichText(context.question)+'</div></details>':'');
+ host.querySelector("[data-context-remove]").onclick=()=>{activeTutorContext=null;renderTutorContext();};
+ typesetExercise(host);
+}
+function renderTutorGate(){
+ const host=$("#tutorGate");if(!host)return;
+ host.hidden=DEMO_TUTOR||!!window.Maths2Account?.accessToken;
+ if(host.hidden)return;
+ host.innerHTML='<span>Connecte-toi pour envoyer des questions au tuteur. Les cours, exercices, diagnostics et révisions restent accessibles sans compte.</span><button type="button" class="btn ghost">Ouvrir mon compte</button>';
+ host.querySelector("button").onclick=()=>$("#accountOpen")?.click();
+}
+// Sous la réponse : verdict résultat / raisonnement, contrôles numériques, vérification de compréhension.
+function appendTutorEvidence(node,parsed,context,question,solution){
+ const body=node.querySelector(".chat-message-body");
+ const add=(className,html)=>{const box=document.createElement("div");box.className=className;box.innerHTML=html;body.append(box);return box;};
+ if(parsed.verdict){
+  const v=parsed.verdict;
+  add("tutor-verdict "+(v.complete?"is-complete":"is-open"),'<b>Résultat : '+esc(v.result)+' · Raisonnement : '+esc(v.reasoning)+'</b><span>'+(v.complete?"Raisonnement jugé valide par l’IA. Vérifie que tu sais le refaire sans aide.":"Exercice pas encore terminé : le raisonnement compte autant que le résultat.")+'</span>');
+ }
+ if(parsed.checks.length){
+  const compile=window.MathEvoLabMath?.compile;
+  const marks={ok:["✓","concorde"],contradiction:["✗","CONTRADICTION"],unknown:["?","non vérifié"]};
+  add("tutor-checks",'<b>Contrôle numérique des calculs annoncés</b><ul>'+parsed.checks.map(check=>{const r=TOOLS.runCheck(check,compile);return '<li class="check-'+r.status+'"><i aria-hidden="true">'+marks[r.status][0]+'</i><div><code>'+esc(r.label)+'</code><small>'+marks[r.status][1]+' · '+esc(r.note)+'</small></div></li>';}).join("")+'</ul><small>Un contrôle numérique n’est pas une démonstration, et le reste de la réponse n’est pas vérifié. En cas de contradiction, ne te fie pas à ce calcul.</small>');
+ }
+ add("tutor-caveat",'<small>L’IA peut se tromper : vérifie les hypothèses et les calculs avec ton cours.</small>');
+ const chapter=TUTOR.findTopic(TOPICS,context,question)?.id;
+ if(solution&&chapter&&SKILLS.has(chapter)){
+  const host=add("skill-host",'<button type="button" class="btn secondary" data-understand>Vérifier que j’ai compris</button>');
+  host.querySelector("button").onclick=()=>skillsUI.check(host,chapter,()=>{});
+ }
 }
 function showTutorTyping(){
  const host=$("#chat"),row=document.createElement("div");row.className="chat-message assistant chat-typing";row.id="chatTyping";
@@ -599,11 +708,12 @@ function showTutorTyping(){
 async function requestProof({context,text,image}){
  const endpoint=window.MATHS4_AI_ENDPOINT;if(!endpoint)throw new Error("service IA non configuré.");
  const headers={"Content-Type":"application/json"},token=window.Maths2Account?.accessToken;if(token)headers.Authorization="Bearer "+token;
+ const failure=problem=>new Error(problem.title.toLowerCase()+". "+problem.message);
  let response;
  try{response=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({mode:"proof_review",exercise:context,context,messages:[{role:"user",text}],text,image})});}
- catch(error){throw new Error("service IA injoignable ("+error.message+").");}
+ catch(error){throw failure(TOOLS.classifyProblem({kind:"network"}));}
  const data=await response.json().catch(()=>null);
- if(!response.ok||!data?.reply)throw new Error(data?.error||"réponse du service invalide (HTTP "+response.status+").");
+ if(!response.ok||!data?.reply)throw failure(TOOLS.classifyProblem({status:response.ok?502:response.status,code:data?.code,error:data?.error||"réponse illisible"}));
  return String(data.reply);
 }
 const proofExercise=id=>{const e=EXERCISES.find(item=>item.id===id);return e?{...e,level:exerciseLevelOf(e)}:null;};
@@ -612,12 +722,13 @@ const proofFlow=window.MathEvoProofFlow({
  assistFor:id=>assistFor(id),
  onReport:id=>{go("exercises");openExercise(id);requestAnimationFrame(()=>$("#proofReport")?.scrollIntoView({behavior:"smooth",block:"start"}));}
 });
-function openTutorWithContext(message,context=null){tutorHintLevel=0;
+function openTutorWithContext(message,context=null){tutorHintLevel=0;$("#tutorHintState").textContent="";
  activeTutorContext=context;
  activeMode="tutor";
  go("tutor");
  $$("#tutorModes .mode").forEach(b=>b.classList.toggle("active",b.dataset.mode==="tutor"));
  $("#chatInput").value=message;
+ renderTutorContext();
  $("#chatInput").focus();
  $("#tutorStatus").textContent="Contexte préparé : tu peux préciser ta question avant l'envoi.";
 }
@@ -625,14 +736,27 @@ function openTutorWithContext(message,context=null){tutorHintLevel=0;
 function tutorRules(context,question){
  const profile=adaptiveOn()?state.adaptive:null;
  const weak=profile?ADAPT.overview(profile,TOPICS).filter(x=>x.mastery.level==="emerging").map(x=>x.topic.title):[];
- return TUTOR.instructions({level:context?.level||profile?.level||"",weak,topic:TUTOR.findTopic(TOPICS,context,question),hintLevel:tutorHintLevel,wantsSolution:tutorWantsSolution,explain:activeMode==="concept"});
+ const found=TUTOR.findTopic(TOPICS,context,question);
+ const level=profile&&found?ADAPT.estimate(profile,found.id).level:null;
+ return TUTOR.instructions({level:context?.level||profile?.level||"",weak,topic:found,hintLevel:tutorHintLevel,wantsSolution:tutorWantsSolution,explain:activeMode==="concept",mastery:level,language:state.prefs?.tutorLanguage});
 }
 const isolatedRequest=context=>["proof_review_exercise","intelligent_exam","intelligent_exam_correction","exam_photo_correction","colle","colle_correction"].includes(context?.type);
 async function sendChat(){
- const text=$("#chatInput").value.trim();if(!text&&!chatImage){toast("Écris une question ou joins une photo.");return}
- const endpoint=window.MATHS4_AI_ENDPOINT;if(!DEMO_TUTOR&&!endpoint){$("#tutorStatus").textContent="Endpoint du Worker non configuré.";return}
+ const abandon=()=>{if(isolatedRequest(activeTutorContext))pendingIsolated={context:activeTutorContext,text:$("#chatInput").value.trim()};return false;};
+ if($("#sendChat").disabled){toast("Le tuteur répond encore : attends sa réponse.");return abandon()}
+ const text=$("#chatInput").value.trim();if(!text&&!chatImage){toast("Écris une question ou joins une photo.");return abandon()}
+ if(text.length>TOOLS.LIMITS.input){toast("Message trop long : raccourcis-le.");return abandon()}
+ const endpoint=window.MATHS4_AI_ENDPOINT;if(!DEMO_TUTOR&&!endpoint){$("#tutorStatus").textContent="Échec du tuteur : service non configuré.";return false}
+ if(pendingIsolated&&activeTutorContext===pendingIsolated.context&&text!==pendingIsolated.text){activeTutorContext=null;activeMode="tutor";$$(".mode").forEach(b=>b.classList.toggle("active",b.dataset.mode==="tutor"));}
+ pendingIsolated=null;
+ $("#chat .chat-problem")?.remove();
+ // Sans connexion, le service refuserait : on le dit avant l'envoi, et le message reste dans la zone de saisie.
+ if(!DEMO_TUTOR&&!window.Maths2Account?.accessToken){showTutorProblem(TOOLS.classifyProblem({kind:"auth"}),false);$("#tutorStatus").textContent="Échec du tuteur : connexion nécessaire.";return abandon()}
  const outgoing=text||"Voici ma démarche manuscrite. Peux-tu l'analyser ?";
- addChat("user",outgoing);$("#chatInput").value="";const image=chatImage;chatImage=null;$("#tutorImage").value="";$("#uploadName").textContent="Aucune image jointe";$("#sendChat").disabled=true;$("#chatComposer")?.classList.add("is-sending");$("#tutorStatus").textContent="Le tuteur prépare sa réponse…";showTutorTyping();
+ const contextAtSend=activeTutorContext,solutionAtSend=tutorWantsSolution,isolated=isolatedRequest(contextAtSend),uploadLabel=$("#uploadName").textContent;
+ // Un sujet généré ou une correction ne sert qu'une fois : la question suivante repart d'un tuteur normal.
+ const finishIsolated=()=>{if(isolated&&activeTutorContext===contextAtSend){activeTutorContext=null;activeMode="tutor";$$(".mode").forEach(b=>b.classList.toggle("active",b.dataset.mode==="tutor"));}};
+ const sent=addChat("user",outgoing,{isolated});$("#chatInput").value="";const image=chatImage;chatImage=null;$("#tutorImage").value="";$("#uploadName").textContent="Aucune image jointe";$("#sendChat").disabled=true;$("#chatComposer")?.classList.add("is-sending");$("#tutorStatus").textContent="Le tuteur prépare sa réponse…";showTutorTyping();
  const modes={tutor:"Accompagne l'étudiant pas à pas. Ne donne pas immédiatement la solution. Pose une seule question utile à la fois et propose des indices progressifs.",concept:"Explique la notion de manière rigoureuse et progressive, avec définition, intuition, exemple et pièges classiques.",exam:"Agis comme un examinateur exigeant. Pose une question à la fois, n'aide pas spontanément et évalue précisément la réponse.",proof_review:"Analyse la démonstration manuscrite : repère la première étape fausse ou non justifiée, distingue le correct de l'incorrect et propose une question pour débloquer."};
  try{
   if(DEMO_TUTOR){
@@ -654,7 +778,8 @@ async function sendChat(){
        ? "**Aperçu du mode examen — simulation locale**\n\nL’examinateur réel présentera une question, attendra ta réponse, puis évaluera la rigueur, la méthode et les calculs avec un barème.\n\n*Réponse simulée : aucun appel IA.*"
        : "**Aperçu du tuteur guidé — simulation locale**\n\nJe vais t’aider à débloquer ton raisonnement sans donner immédiatement la solution. Première étape : précise ce que tu as déjà essayé et indique la ligne qui te bloque.\n\n*Réponse simulée : aucun appel IA.*";
    $("#chatTyping")?.remove();
-   addChat("assistant",demoReply);
+   addChat("assistant",demoReply,{isolated});
+   finishIsolated();
    $("#tutorStatus").textContent="Mode aperçu gratuit : aucun appel IA, aucun crédit consommé.";
    if(demoContext?.type==="intelligent_exam"){
     state.activeExam={id:"demo-exam-"+Date.now(),source:"demo",title:"Exemple simulé · "+(demoContext.level||"L1")+" · "+(demoContext.category||"Mixte"),level:demoContext.level||"L1",category:demoContext.category||"Mixte",createdAt:Date.now(),subjectText:"# EXEMPLE SIMULÉ — SUJET DE MATHÉMATIQUES\n\n**Consigne :** ce sujet fixe sert uniquement à tester l’interface MathEvo. Il n’a pas été généré ni relu par une IA.\n\n## Exercice 1 — Analyse (8 points)\nSoit la suite définie par \\(u_n=\\frac{n}{n+1}\\).\n1. Montrer que \\(0\\leq u_n<1\\).\n2. Étudier le sens de variation de \\((u_n)\\).\n3. Déterminer sa limite. Justifier chaque étape.\n\n## Exercice 2 — Algèbre (6 points)\nSoit \\(A=\\begin{pmatrix}1&2\\\\0&3\\end{pmatrix}\\). Calculer son déterminant et déterminer ses valeurs propres.\n\n## Exercice 3 — Raisonnement (6 points)\nÉnoncer précisément le théorème des valeurs intermédiaires, puis expliquer pourquoi chacune de ses hypothèses est nécessaire dans un exemple simple.\n\n**Barème indicatif :** 20 points.\n\n*Exemple de démonstration uniquement : ne pas utiliser ce sujet comme annale officielle.*"};
@@ -664,19 +789,28 @@ async function sendChat(){
     state.activeColle={id:"demo-colle-"+Date.now(),source:"demo",level:demoContext.level||"Sup",theme:demoContext.theme||"Mixte",duration:demoContext.duration||20,createdAt:Date.now(),subject:"**EXEMPLE SIMULÉ — COLLE DE MATHÉMATIQUES**\n\nCe sujet fixe sert uniquement à tester le parcours MathEvo. Il n’a pas été généré ni validé par un professeur.\n\n**1. Question de cours (5 min)**\nÉnoncer et démontrer le théorème de convergence des suites croissantes et majorées. Préciser le rôle de la propriété de la borne supérieure de \\(\\mathbb R\\).\n\n**2. Exercice (10–15 min)**\nSoit \\(u_0\\in[0,1]\\) et \\(u_{n+1}=\\frac{1+u_n}{2}\\).\n(a) Montrer que l’intervalle \\[0,1\\] est stable.\n(b) Étudier le sens de variation de la suite.\n(c) Justifier sa convergence puis déterminer sa limite.\n\n**3. Relance**\nQue devient le raisonnement si l’on remplace \\(u_0\\in[0,1]\\) par une condition initiale quelconque ? Préciser les étapes à reprendre.\n\n*Sujet d’exemple : à vérifier et adapter au programme de la classe.*"};
     save();go("colles");renderColleView();
    }
-   return;
+   return true;
   }
-  const contextAtSend=activeTutorContext;
   const requestHeaders={"Content-Type":"application/json"};const authToken=window.Maths2Account?.accessToken;if(authToken)requestHeaders.Authorization="Bearer "+authToken;
   const exerciseContext=["exercise","proof_review_exercise"].includes(contextAtSend?.type)?contextAtSend:null;
   const reviewInstructions=contextAtSend?.type==="intelligent_exam"?"\n\nLe sujet doit être original, cohérent, autonome, sans ambiguïté et de longueur compatible avec 2 pages maximum. Ne donne pas le corrigé.":contextAtSend?.type==="colle"?"\n\nLe sujet doit être conforme à une colle de CPGE Sup/Spé : hypothèses explicites, questions progressives, une question de cours à démontrer, un exercice principal et une relance, sans corrigé.":contextAtSend?.type==="colle_correction"?"\n\nÉvalue la maîtrise des définitions, la rigueur, la qualité des justifications et la progression orale. Signale la première erreur et les trois axes de progrès.":"";
   const requestText=modes[activeMode]+(contextAtSend?"\n\nContexte pédagogique : "+JSON.stringify(contextAtSend)+". Adapte ton explication à ce cours ou à cet exercice, ainsi qu’au niveau indiqué.":"")+reviewInstructions+"\n\nConsignes de rigueur : annoncer les hypothèses avant chaque théorème ; vérifier toutes les hypothèses ; distinguer implication et équivalence ; justifier chaque calcul ; ne jamais inventer un résultat. Adapter le vocabulaire au niveau Terminale, L1, L2, Sup ou Spé indiqué par l’étudiant. En cas d’incertitude, le signaler."+(["tutor","concept"].includes(activeMode)&&!isolatedRequest(contextAtSend)?tutorRules(contextAtSend,outgoing):"")+"\n\nDemande de l’étudiant : "+outgoing;
-  const res=await fetch(endpoint,{method:"POST",headers:requestHeaders,body:JSON.stringify({mode:activeMode,exercise:exerciseContext,context:contextAtSend,messages:isolatedRequest(contextAtSend)?chatHistory.slice(-1):chatHistory.slice(-10),text:requestText,image})});
-  const raw=await res.text();let data;try{data=JSON.parse(raw)}catch{throw new Error("Réponse non JSON du Worker (HTTP "+res.status+"). "+raw.slice(0,180))}
-  if(!res.ok||!data.reply)throw new Error(data.error||"Worker HTTP "+res.status+" : réponse IA invalide.");
+  const failed=problem=>Object.assign(new Error(problem.title),{problem});
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
+  let res,raw;
+  try{
+   res=await fetch(endpoint,{method:"POST",headers:requestHeaders,signal:controller.signal,body:JSON.stringify({mode:activeMode,exercise:exerciseContext,context:contextAtSend,messages:isolated?[{role:"user",text:outgoing}]:TOOLS.buildHistory(chatHistory),text:requestText,image})});
+   raw=await res.text();
+  }catch(err){throw failed(TOOLS.classifyProblem({kind:err.name==="AbortError"?"timeout":"network"}));}
+  finally{clearTimeout(timer);}
+  let data=null;try{data=JSON.parse(raw)}catch{}
+  if(!res.ok||!data?.reply)throw failed(TOOLS.classifyProblem({status:res.ok?502:res.status,code:data?.code,error:data?.error||(data?"réponse vide":"réponse illisible")}));
   const reply=String(data.reply);$("#chatTyping")?.remove();
-  addChat("assistant",reply);
-  $("#tutorStatus").textContent="Réponse reçue.";
+  const parsed=isolated?{text:reply,verdict:null,checks:[]}:TOOLS.parseReply(reply);
+  const answer=addChat("assistant",parsed.text||reply,{isolated});
+  if(!isolated)appendTutorEvidence(answer.node,parsed,contextAtSend,outgoing,solutionAtSend);
+  finishIsolated();
+  $("#tutorStatus").textContent=Number.isFinite(data.usage?.remaining)?"Réponse reçue · "+data.usage.remaining+" message(s) restant(s) aujourd’hui.":"Réponse reçue.";
 
   if(contextAtSend?.type==="intelligent_exam"){
    state.activeExam={id:"exam-"+Date.now(),source:"ai",title:"Sujet généré · "+contextAtSend.level+" · "+contextAtSend.category,subjectText:reply,level:contextAtSend.level,category:contextAtSend.category,createdAt:Date.now()};
@@ -692,13 +826,24 @@ async function sendChat(){
   if(contextAtSend?.type==="colle_correction"){
    state.activeColle=state.activeColle||{};state.activeColle.correction=reply;save();go("colles");renderColleView();
   }
- }catch(err){const detail=String(err?.message||err||"Erreur inconnue");$("#chatTyping")?.remove();$("#tutorStatus").textContent="Échec du tuteur : "+detail;addChat("assistant","Je n'ai pas pu joindre le tuteur. Diagnostic : "+detail+". Si le message indique « Failed to fetch », il faut vérifier le déploiement, le DNS ou le CORS du Worker Cloudflare.")}
- finally{$("#sendChat").disabled=false;$("#chatComposer")?.classList.remove("is-sending")}
+ }catch(err){
+  $("#chatTyping")?.remove();
+  const problem=err.problem||TOOLS.classifyProblem({kind:"server",error:String(err?.message||err)});
+  // Rien n'est perdu : le message revient dans la zone de saisie, et l'erreur n'entre pas dans l'historique envoyé à l'IA.
+  const at=chatHistory.indexOf(sent.entry);if(at>=0)chatHistory.splice(at,1);sent.node.remove();
+  $("#chatInput").value=text;chatImage=image;if(image)$("#uploadName").textContent=uploadLabel;
+  if(isolated)pendingIsolated={context:contextAtSend,text};
+  showTutorProblem(problem,true);
+  $("#tutorStatus").textContent="Échec du tuteur : "+problem.title.toLowerCase()+".";
+  return false;
+ }
+ finally{$("#sendChat").disabled=false;$("#chatComposer")?.classList.remove("is-sending");renderTutorContext();}
+ return true;
 }
 function resizeImage(file){return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{const scale=Math.min(1,1500/Math.max(img.width,img.height)),c=document.createElement("canvas");c.width=img.width*scale;c.height=img.height*scale;c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);resolve(c.toDataURL("image/jpeg",.8))};img.onerror=reject;img.src=url})}
 function canUsePremiumAI(feature){
  if(DEMO_TUTOR)return true;
- if(window.Maths2Account?.isPremium!==true){$("#accountOpen")?.click();toast(feature+" est réservé à Premium.");return false;}
+ if(window.Maths2Account?.isPremium!==true){$("#accountOpen")?.click();toast("Réservé à Premium : "+feature+".");return false;}
  if(!window.Maths2Account?.accessToken){$("#accountOpen")?.click();toast("Connecte-toi à ton compte MathEvo pour utiliser l’IA.");return false;}
  return true;
 }
@@ -1075,13 +1220,16 @@ function init(){
   activeMode="tutor";$$("#tutorModes .mode").forEach(b=>b.classList.toggle("active",b.dataset.mode==="tutor"));
   if(!$("#chatInput").value.trim())$("#chatInput").value=message;
   tutorWantsSolution=solution;
-  try{await sendChat();}finally{tutorWantsSolution=false;}
+  try{return await sendChat();}finally{tutorWantsSolution=false;}
  };
- $("#tutorHint").onclick=()=>{tutorHintLevel=Math.min(TUTOR.MAX_HINT,tutorHintLevel+1);$("#tutorHintState").textContent="Palier d’indice "+tutorHintLevel+" sur "+TUTOR.MAX_HINT;askTutorStep("Donne-moi un indice un peu plus précis.",false);};
+ // Le palier n'avance que si l'indice est réellement arrivé.
+ $("#tutorHint").onclick=async()=>{const previous=tutorHintLevel;tutorHintLevel=Math.min(TUTOR.MAX_HINT,tutorHintLevel+1);$("#tutorHintState").textContent="Palier d’indice "+tutorHintLevel+" sur "+TUTOR.MAX_HINT;if(!await askTutorStep("Donne-moi un indice un peu plus précis.",false)){tutorHintLevel=previous;$("#tutorHintState").textContent=previous?"Palier d’indice "+previous+" sur "+TUTOR.MAX_HINT:"";}};
  $("#tutorSolution").onclick=()=>{if(confirm("Voir la solution complète ? Essaie d’abord les indices pour apprendre davantage."))askTutorStep("Je voudrais maintenant la solution complète et justifiée.",true);};
- $("#clearChat").onclick=()=>{tutorHintLevel=0;$("#tutorHintState").textContent="";chatHistory=[];activeTutorContext=null;$("#chat").innerHTML='<div class="chat-welcome"><span>✳</span><h3>Nouvelle discussion</h3><p>Sur quoi souhaites-tu travailler ?</p></div>'};
+ $("#clearChat").onclick=()=>{tutorHintLevel=0;$("#tutorHintState").textContent="";chatHistory=[];activeTutorContext=null;pendingIsolated=null;renderTutorContext();$("#chat").innerHTML='<div class="chat-welcome"><span>✳</span><h3>Nouvelle discussion</h3><p>Sur quoi souhaites-tu travailler ?</p></div>'};
  $("#tutorImage").onchange=async e=>{const f=e.target.files?.[0];if(!f)return;if(f.size>8*1024*1024){toast("Fichier limité à 8 Mo.");e.target.value="";return}try{if(f.type==="application/pdf"||f.name.toLowerCase().endsWith(".pdf")){if(window.Maths2Account?.isPremium!==true&&!DEMO_TUTOR){$("#accountOpen")?.click();e.target.value="";toast("L’import et la correction de sujets PDF sont réservés à Premium.");return}if(!window.pdfjsLib)throw new Error("Le lecteur PDF n’est pas chargé. Réessaie dans quelques secondes.");window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";const pdf=await window.pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;if(pdf.numPages>2)throw new Error("Le sujet doit contenir 2 pages maximum.");const pages=[];let totalHeight=0,maxWidth=0;for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),viewport=page.getViewport({scale:1.3});pages.push(page);totalHeight+=viewport.height;maxWidth=Math.max(maxWidth,viewport.width)}const scale=Math.min(1,1800/maxWidth,2600/totalHeight),canvas=document.createElement("canvas");canvas.width=Math.round(maxWidth*scale);canvas.height=Math.round(totalHeight*scale);const ctx=canvas.getContext("2d");let y=0;for(const page of pages){const vp=page.getViewport({scale:1.3*scale});await page.render({canvasContext:ctx,viewport:vp,transform:[1,0,0,1,0,y]}).promise;y+=vp.height}chatImage=canvas.toDataURL("image/jpeg",.78);$("#uploadName").textContent=f.name+" · "+pdf.numPages+" page(s) · prêt";$("#chatInput").value="Analyse ce sujet d’établissement et corrige directement chaque question avec une solution rigoureuse, en indiquant les erreurs classiques et les points de méthode.";activeMode="proof_review";$$(".mode").forEach(b=>b.classList.toggle("active",b.dataset.mode==="proof_review"))}else{chatImage=await resizeImage(f);$("#uploadName").textContent=f.name+" · prête"}}catch(err){chatImage=null;$("#uploadName").textContent="Aucun fichier joint";toast(err.message||"Lecture du fichier impossible.");e.target.value=""}};
  if(state.lastDay!==new Date().toDateString()){const yesterday=new Date(Date.now()-86400000).toDateString();state.streak=state.lastDay===yesterday?state.streak+1:1;state.lastDay=new Date().toDateString();save()}
+ const language=$("#tutorLanguage");
+ if(language){language.value=state.prefs?.tutorLanguage||"fr";language.onchange=()=>{state.prefs={...state.prefs,tutorLanguage:language.value==="en"?"en":"fr"};persist();};}
  $("#startIntelligentExam")?.addEventListener("click",startIntelligentExam);
  $("#submitIntelligentExam")?.addEventListener("click",submitIntelligentExam);
  $("#importExamUrl")?.addEventListener("click",importExamSubjectUrl);
@@ -1121,6 +1269,6 @@ document.addEventListener("click",event=>{
  if(studyAction){const action=studyAction.dataset.studyAction;if(action==="exercises"){activeExerciseStage="browser";activeExerciseDifficulty=null;activeExercise=null;$("#exerciseSearch").value="";renderExercises();animateContent($("#exerciseTopicsView"));}else openStudySubview(action);return;}
 });
 document.addEventListener("maths2:profile-updated",()=>renderDashboard());
-document.addEventListener("maths2:subscription-updated",()=>{if(state.adaptive)renderDashboard();if($("#view-exercises")?.classList.contains("active"))renderExercises();if($("#view-progress")?.classList.contains("active"))renderProgress();});
+document.addEventListener("maths2:subscription-updated",()=>{renderTutorGate();if(state.adaptive)renderDashboard();if($("#view-exercises")?.classList.contains("active"))renderExercises();if($("#view-progress")?.classList.contains("active"))renderProgress();});
  document.addEventListener("DOMContentLoaded",init);
 })();

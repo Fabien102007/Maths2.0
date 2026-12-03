@@ -84,3 +84,13 @@ Parcours navigateur : servir le dépôt sur `localhost`, puis ouvrir `/tests/e2e
 ## Contenus et MathEvo Proof
 
 `course-revisions.js` et `exercise-revisions.js` contiennent la version de référence des démonstrations, contre-exemples, difficultés et nouveaux exercices ; ils sont chargés après les données d’origine. `proof-flow.js` gère la retranscription et sa confirmation, `tutor.js` les consignes du tuteur. MathEvo Proof reste en **bêta non validée** : voir `tests/proof-cases/README.md`.
+
+## Tuteur, diagnostic et langues
+
+- **Diagnostic ciblé** (`skills.js`, `skills-ui.js`) : six chapitres découpés en étapes, 38 questions corrigées automatiquement. Une bonne réponse ne vaut pas maîtrise. À faire relire par un enseignant.
+- **Tuteur** (`tutor.js`, `tutor-tools.js`) : messages d'erreur, verdict « résultat / raisonnement », contrôle numérique des calculs annoncés par l'IA (ce n'est pas une preuve). Le serveur en ligne n'est pas dans ce dépôt ; une proposition non déployée est décrite dans `backend/TUTEUR.md`.
+- **Langues** : seule la langue des explications du tuteur se choisit (français ou anglais, `state.prefs.tutorLanguage`). Pour la suite, garder quatre réglages indépendants : langue de l'interface, langue des explications, langue des contenus, programme (`state.adaptive.level`). L'interface et les contenus sont encore écrits en français dans le code ; les identifiants de notions, d'exercices et de questions sont indépendants de la langue et doivent le rester.
+
+```bash
+node --test tests/unit.test.cjs tests/account.test.cjs tests/proof.test.cjs tests/lab.test.cjs tests/profiles.test.cjs tests/tutor.test.cjs
+```

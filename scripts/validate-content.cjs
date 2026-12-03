@@ -71,7 +71,7 @@ for (const file of htmlFiles) {
   }
 }
 
-const modules = ["app.js", "math-render.js", "videos.js", "lab-loader.js"];
+const modules = ["app.js", "math-render.js", "videos.js", "lab-loader.js", "tutor-tools.js", "skills.js", "skills-ui.js"];
 const appScript = modules.map(name => fs.readFileSync(path.join(root, name), "utf8")).join("\n");
 assert.ok(appScript.includes("async function sendChat(){"), "Le tuteur doit conserver son gestionnaire de requête asynchrone.");
 assert.ok(appScript.includes("function openTutorWithContext(message,context=null){"), "Les cours et exercices doivent pouvoir ouvrir le tuteur contextuel.");
@@ -98,7 +98,7 @@ for (const copy of ["app-notebook-tools.js", "style-notebook-tools.css", "ai-con
   assert.ok(!fs.existsSync(path.join(root, copy)), copy + " : fichier en double ou inutilisé.");
 }
 const appHtml = fs.readFileSync(path.join(root, "app.html"), "utf8");
-const order = ["adaptive-engine/params.js", "adaptive-engine/graph.js", "adaptive-engine/engine.js", "adaptive-engine/mathevo-adapter.js", "adaptive-engine/proof.js", "adaptive-ui.js", "store.js", "math-render.js", "videos.js", "lab-loader.js", "app.js", "account.js"].map(name => appHtml.indexOf('src="' + name + "?"));
+const order = ["adaptive-engine/params.js", "adaptive-engine/graph.js", "adaptive-engine/engine.js", "adaptive-engine/mathevo-adapter.js", "adaptive-engine/proof.js", "adaptive-ui.js", "store.js", "lab/math.js", "tutor.js", "tutor-tools.js", "skills.js", "skills-ui.js", "math-render.js", "videos.js", "lab-loader.js", "app.js", "account.js"].map(name => appHtml.indexOf('src="' + name + "?"));
 assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), "app.html : scripts absents ou mal ordonnés.");
 const ids = [...appHtml.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
 assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), [], "app.html : identifiants dupliqués.");
@@ -129,6 +129,33 @@ for (const t of topics) {
     assert.ok(steps.every(step => (step.match(/\$/g) || []).length % 2 === 0), "Formule non fermée : " + t.id + " / " + theorem.title);
   }
 }
+
+// L'offre ne doit pas vendre une fonction désactivée.
+const config = fs.readFileSync(path.join(root, "config.js"), "utf8");
+if (/progressSyncEnabled:false/.test(config)) {
+  for (const file of ["app.html", "index.html"]) {
+    const offers = fs.readFileSync(path.join(root, file), "utf8").match(/<article[^>]*(premium|featured)[^>]*>[\s\S]*?<\/article>/g) || [];
+    assert.ok(offers.length, file + " : offre Premium introuvable");
+    for (const offer of offers) assert.ok(!/synchronisation/i.test(offer), file + " : l'offre Premium promet la synchronisation, qui est désactivée.");
+  }
+}
+
+// Diagnostic ciblé : chaque chapitre, étape, cours et expérience cités existent.
+const skills = require(path.join(root, "skills.js"));
+const questionIds = [];
+for (const [chapter, steps] of Object.entries(skills.CHAPTERS)) {
+  assert.ok(topicIds.has(chapter), "Diagnostic sur une notion inconnue : " + chapter);
+  for (const step of steps) {
+    assert.ok(step.title && step.remedy && step.questions.length >= 2, chapter + " : étape incomplète " + step.id);
+    for (const q of step.questions) {
+      questionIds.push(q.id);
+      assert.equal(q.choices.filter(c => c.correct).length, 1, q.id + " : une seule bonne réponse");
+      assert.equal(new Set(q.choices.map(c => c.text)).size, q.choices.length, q.id + " : réponses en double");
+      for (const c of q.choices) assert.ok(c.note && (c.correct || ["calcul", "raisonnement", "cours", "definition", "hypothese", "rigueur"].includes(c.error)), q.id + " : explication ou type d'erreur manquant");
+    }
+  }
+}
+assert.equal(new Set(questionIds).size, questionIds.length, "Identifiants de questions en double");
 
 // Labo : identifiants uniques, fiches complètes, et chaque lien depuis un cours mène à une expérience.
 const labContext = vm.createContext({ console });

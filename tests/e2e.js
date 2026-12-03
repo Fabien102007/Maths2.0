@@ -12,7 +12,7 @@
   const original = KEYS.map(k => [k, localStorage.getItem(k)]);
   const frame = document.getElementById("app"), results = [], errors = [], aiCalls = [];
   const wait = ms => new Promise(r => setTimeout(r, ms));
-  let w, d, aiReply = "Réponse fictive.", aiFails = false;
+  let w, d, aiReply = "Réponse fictive.", aiFails = false, aiStatus = 200, aiError = "";
   const q = s => d.querySelector(s), qq = s => [...d.querySelectorAll(s)];
   const state = () => JSON.parse(localStorage.getItem("maths4_studio_v1") || "{}");
   const view = () => q(".view.active")?.id.replace("view-", "");
@@ -32,7 +32,7 @@
     w.fetch = (url, options) => {
       if (!String(url).includes("workers.dev")) return realFetch(url, options);
       aiCalls.push(JSON.parse(options?.body || "{}"));
-      return aiFails ? Promise.reject(new Error("panne simulée")) : Promise.resolve(new w.Response(JSON.stringify({ reply: aiReply }), { status: 200 }));
+      return aiFails ? Promise.reject(new Error("panne simulée")) : Promise.resolve(new w.Response(JSON.stringify(aiStatus === 200 ? { reply: aiReply } : { error: aiError }), { status: aiStatus }));
     };
     await wait(900);
     const welcome = q("#welcomeModal"); if (welcome) welcome.hidden = true;
@@ -169,7 +169,7 @@
       check(q("#proofReport").textContent.includes("Analyse non retenue") && !q("#proofReport [data-proof-accept]"), "verdict contradictoire accepté");
     });
     await test("tuteur : niveau, paliers d'indices et solution sur demande", async () => {
-      aiReply = "Réponse fictive."; await nav("tutor"); q("#clearChat").click(); aiCalls.length = 0;
+      premium(); aiReply = "Réponse fictive."; await nav("tutor"); q("#clearChat").click(); aiCalls.length = 0;
       q("#chatInput").value = "je ne comprends pas la continuité"; q("#sendChat").click(); await wait(600);
       check(aiCalls[0].text.includes("Palier 0") && aiCalls[0].text.includes("Extrait du cours MathEvo « Continuité »"), "consignes initiales");
       q("#tutorHint").click(); await wait(600); check(aiCalls[1].text.includes("Palier 1"), "palier 1");
@@ -530,6 +530,97 @@
       video.preload = "auto"; video.load(); for (let n = 0; n < 60 && video.readyState < 2; n++) await wait(100);
       check(video.playbackRate === 0.5, "vitesse perdue au chargement"); video.muted = true; await video.play(); await wait(300); check(!video.paused, "lecture impossible");
       await nav("home"); await wait(200); check(video.paused, "lecture non interrompue");
+    });
+    /* ---------- Mission produit : tuteur, diagnostic, tableau de bord ---------- */
+    const send = async text => { q("#chatInput").value = text; q("#sendChat").click(); await wait(700); };
+    const openCourse = async id => { await nav("courses"); const title = w.TOPICS.find(t => t.id === id).title; const search = q("#courseSearch"); search.value = title; search.dispatchEvent(new w.Event("input")); await wait(120); q('[data-topic="' + id + '"]').click(); await wait(500); };
+    // Répond à toutes les questions d'un diagnostic ; « failStep » : numéro d'étape à rater.
+    async function runDiagnostic(host, failStep) {
+      for (let n = 0; n < 12 && q(host + " .skill-choice:not(:disabled)"); n++) {
+        const step = Number(q(host + " .eyebrow").textContent.match(/ÉTAPE (\d+)/)?.[1]);
+        q(host + (step === failStep ? " .skill-choice:not([data-correct])" : " .skill-choice[data-correct]")).click(); await wait(120);
+        check(!q(host + " .skill-feedback").hidden, "pas d'explication");
+        q(host + " [data-skill-next]").click(); await wait(200);
+      }
+    }
+
+    await test("mission : le tableau de bord répond à trois questions", async () => {
+      await boot(); check(qq(".summary-card").length === 3 && !q(".stats-grid"), "résumé absent");
+      check(q('[data-summary="next"] h3').textContent.length > 3, "pas de prochaine action");
+      q("#summaryStart").click(); await wait(500); check(view() === "exercises" && q("#selfAnswer"), "exercice non ouvert");
+    });
+    await test("mission : invité, le tuteur explique la connexion sans perdre le message ni appeler l'IA", async () => {
+      await boot(); await nav("tutor"); check(!q("#tutorGate").hidden, "aucune annonce"); aiCalls.length = 0;
+      await send("question invité"); check(aiCalls.length === 0, "appel sans connexion");
+      check(q('.chat-problem[data-problem="auth"] [data-problem-account]'), "message de connexion absent");
+      check(q("#chatInput").value === "question invité", "message perdu");
+    });
+    await test("mission : refus pour crédits, message clair, saisie conservée, historique propre et réessai", async () => {
+      premium(); aiCalls.length = 0; aiStatus = 400; aiError = "Tu n'as pas assez de crédits."; await send("question A");
+      check(q('.chat-problem[data-problem="credits"]'), "refus non reconnu"); check(q(".chat-problem").textContent.includes("Aucun paiement"), "rassurance absente");
+      check(q("#chatInput").value === "question A" && !qq("#chat .chat-message.user").length, "saisie non restaurée");
+      check(!/worker|cors|cloudflare/i.test(q(".chat-problem p").textContent), "jargon technique");
+      aiStatus = 200; aiReply = "Réponse après réessai."; q("[data-problem-retry]").click(); await wait(800);
+      check(aiCalls.length === 2 && aiCalls[1].messages.length === 1 && aiCalls[1].messages[0].text === "question A", "historique pollué : " + JSON.stringify(aiCalls[1]?.messages));
+      check(!q(".chat-problem") && q("#chat").textContent.includes("Réponse après réessai"), "réessai sans effet");
+    });
+    await test("mission : après un examen, une autre question n'écrase pas le sujet", async () => {
+      q("#clearChat").click(); aiReply = "SUJET-EXAMEN-UNIQUE"; w.location.hash = "exams"; await wait(400); q("#startIntelligentExam").click(); await wait(900);
+      check(state().activeExam.subjectText === "SUJET-EXAMEN-UNIQUE", "sujet non enregistré");
+      await nav("tutor"); aiReply = "Réponse ordinaire."; aiCalls.length = 0; await send("peux-tu m'aider sur les limites ?");
+      check(state().activeExam.subjectText === "SUJET-EXAMEN-UNIQUE", "sujet écrasé");
+      check(!aiCalls[0].context && view() === "tutor" && !JSON.stringify(aiCalls[0].messages).includes("SUJET-EXAMEN"), "contexte d'examen resté actif");
+    });
+    await test("mission : verdict séparé et calculs de l'IA contrôlés", async () => {
+      q("#clearChat").click(); aiReply = "VERDICT | resultat: juste | raisonnement: incomplet\nIl manque une hypothèse.\nCONTROLE | derivee | sin(x^2) | cos(x^2)\nCONTROLE | egal | (x+1)^2 | x^2+2x+1"; await send("voici ma preuve");
+      check(q(".tutor-verdict.is-open"), "verdict absent"); check(qq(".check-contradiction").length === 1 && qq(".check-ok").length === 1, "contrôles : " + q(".tutor-checks")?.textContent);
+      check(!q("#chat .chat-message.assistant .chat-message-content").textContent.includes("CONTROLE |"), "lignes techniques visibles");
+    });
+    await test("mission : la langue des explications est transmise et mémorisée", async () => {
+      const select = q("#tutorLanguage"); select.value = "en"; select.dispatchEvent(new w.Event("change")); aiReply = "Answer."; aiCalls.length = 0; await send("explain limits");
+      check(aiCalls[0].text.includes("Réponds en anglais"), "consigne absente"); check(state().prefs.tutorLanguage === "en", "non mémorisée");
+      select.value = "fr"; select.dispatchEvent(new w.Event("change"));
+    });
+    await test("mission : diagnostic de diagonalisation, blocage localisé et remédiation", async () => {
+      await boot(); premium(); await openCourse("eigenvalues"); q("#topicDiagnose").click(); await wait(700); check(q("#courseSkill .skill-card mjx-container") && !q("#courseSkill mjx-merror"), "formules non composées");
+      await runDiagnostic("#courseSkill", 2);
+      check(q("#courseSkill h3").textContent.includes("polynôme caractéristique"), "blocage : " + q("#courseSkill h3")?.textContent);
+      check(q("#courseSkill [data-skill-course]") && q("#courseSkill [data-skill-lab]") && q("#courseSkill .skill-remedy"), "remédiation absente");
+      const events = state().adaptive.events.filter(e => e.itemId.startsWith("q:eig-pol"));
+      check(events.length >= 2 && events.slice(-2).every(e => e.source === "recall" && !e.correct && e.errorTags.length), "réponses non enregistrées");
+      q("#courseSkill [data-skill-exercise]").click(); await wait(600); check(view() === "exercises" && q("#selfAnswer"), "pas d'exercice de vérification");
+    });
+    await test("mission : une réussite non comprise est comptée « avec aide »", async () => {
+      q('.rating-btn[data-score="2"]').click(); await wait(300);
+      const recorded = state().adaptive.events.filter(e => e.source === "exercise").at(-1); check(recorded.independent === true, "enregistrement initial");
+      check(q("#skillPanel .skill-choice"), "question de compréhension absente");
+      q("#skillPanel .skill-choice:not([data-correct])").click(); await wait(300);
+      const after = state().adaptive.events.filter(e => e.source === "exercise").at(-1);
+      check(after.itemId === recorded.itemId && after.independent === false && !state().solved.includes(after.itemId), "réussite restée complète");
+    });
+    await test("mission : le contexte de l'exercice suit, démarche comprise, et peut être retiré", async () => {
+      const field = q("#selfAnswer"); field.value = "mon début de raisonnement"; field.dispatchEvent(new w.Event("input"));
+      q("#askTutor").click(); await wait(400); check(view() === "tutor" && !q("#tutorContext").hidden && q("#tutorContext").textContent.includes("ta démarche est incluse"), "contexte invisible");
+      aiReply = "Indice."; aiCalls.length = 0; q("#sendChat").click(); await wait(700);
+      check(aiCalls[0].context.draft === "mon début de raisonnement" && aiCalls[0].context.question && aiCalls[0].context.topic === "eigenvalues", "contexte incomplet");
+      q("#tutorContext [data-context-remove]").click(); aiCalls.length = 0; await send("question libre"); check(!aiCalls[0].context && q("#tutorContext").hidden, "contexte non retiré");
+    });
+    await test("mission : révisions de compréhension jusqu'au bilan", async () => {
+      await nav("review"); q('[data-review-category="Algèbre"]').click(); await wait(150); q('[data-review-level="L1"]').click(); await wait(150);
+      q('[data-review-mode="comprehension"]').click(); await wait(300);
+      for (let n = 0; n < 10 && q("#reviewCard .skill-choice:not(:disabled)"); n++) { q("#reviewCard .skill-choice[data-correct]").click(); await wait(80); q("#reviewCard [data-skill-next]").click(); await wait(150); }
+      check(q("#reviewCard").textContent.includes("8 réponse(s) juste(s) sur 8"), "bilan : " + q("#reviewCard").textContent.slice(0, 120));
+    });
+    await test("mission : tuteur, diagnostic et tableau de bord sans débordement à 375 px", async () => {
+      await boot("", 375); premium(); const wide = [];
+      const measure = name => { const extra = d.documentElement.scrollWidth - d.documentElement.clientWidth; if (extra > 1) wide.push(name + " +" + extra); };
+      await nav("home"); measure("accueil");
+      await nav("tutor"); aiReply = "VERDICT | resultat: faux | raisonnement: invalide\nTexte.\nCONTROLE | egal | (x+1)^2+sin(x)+exp(x)+ln(x)+sqrt(x)+x^2+x^3+x^4 | x^2+1+x+x+x+x+x+x+x+x+x+x+x+x+x"; await send("test mobile"); measure("tuteur");
+      for (const id of ["eigenvalues", "limits", "derivative", "integrals", "linear-maps", "vector-spaces"]) {
+        await openCourse(id); q("#topicDiagnose").click(); await wait(500); q("#courseSkill .skill-choice:not([data-correct])").click(); await wait(300); measure("diagnostic " + id);
+        if (q("#courseSkill mjx-merror")) wide.push(id + " : formule en erreur");
+      }
+      check(!wide.length, wide.join(", ")); await boot();
     });
     await test("révisions : une carte mémoire se retourne et s'évalue", async () => {
       await nav("review"); q('[data-review-category="Analyse"]').click(); await wait(150); q('[data-review-level="L1"]').click(); await wait(150);
