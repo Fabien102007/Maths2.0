@@ -8,7 +8,9 @@
   <meta property="og:title" content="MathEvo — Comprendre les maths autrement">
   <meta property="og:description" content="Apprends, entraîne-toi et visualise les mathématiques du lycée à l'université.">
   <title>MathEvo — Comprendre les maths autrement</title>
-  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/icon.svg?v=2" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <script src="prefs.js?v=20261204-t1"></script>
   <style>
     :root{color-scheme:dark;--bg:#0b1020;--panel:#121d31;--line:#293a58;--text:#edf2ff;--muted:#a6b4cc;--violet:#9b91ff;--cyan:#58c9e8;--green:#70dcb2}
     *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(ellipse at 75% 0,#20234b 0,transparent 38%),var(--bg);color:var(--text);font:15px/1.65 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
@@ -28,13 +30,40 @@
     @keyframes maths-page-out{to{opacity:0;transform:scale(.992);filter:blur(2px)}}
     @keyframes maths-page-in{from{opacity:0;transform:translateY(12px) scale(.992);filter:blur(3px)}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
     @media(prefers-reduced-motion:reduce){::view-transition-old(root),::view-transition-new(root){animation-duration:.01ms}}
+    /* Logo, bouton Paramètres et thèmes (mêmes préférences que l'application). */
+    .mark{width:40px;height:40px;display:block;filter:drop-shadow(0 6px 16px #4a7bea55)}
+    .top-end{display:flex;align-items:center;gap:24px}main{overflow-x:clip}
+    .prefs-toggle{display:grid;place-items:center;width:40px;height:40px;border-radius:11px;border:1px solid #3a4b69;background:#17243a;color:#e4ebfa;cursor:pointer}
+    .prefs-toggle svg{width:19px;height:19px}
+    .prefs-panel{position:absolute;z-index:20;top:70px;right:max(14px,calc((100% - 1120px)/2));width:min(330px,calc(100% - 28px));padding:18px;border:1px solid #3a4b69;border-radius:16px;background:#121d31;box-shadow:0 24px 60px #0008}
+    .prefs-panel[hidden]{display:none}
+    .prefs-head{display:flex;justify-content:space-between;align-items:center}.prefs-head h2{margin:0;font-size:16px}
+    .prefs-head button{border:0;background:none;color:inherit;font-size:22px;cursor:pointer}
+    .prefs-panel fieldset{border:0;padding:0;margin:14px 0 0}.prefs-panel legend,.prefs-language span{font-size:11px;font-weight:750;color:var(--muted);margin-bottom:6px}
+    .prefs-options{display:flex;flex-wrap:wrap;gap:6px}.prefs-options label{position:relative;cursor:pointer}
+    .prefs-options input{position:absolute;opacity:0}.prefs-options span{display:block;padding:6px 11px;border:1px solid #3a4b69;border-radius:9px;font-size:11px}
+    .prefs-options input:checked+span{background:#6f63d9;border-color:#9b91ff;color:white}
+    .prefs-options input:focus-visible+span{outline:2px solid var(--cyan);outline-offset:2px}
+    .prefs-language{display:grid;margin-top:12px}.prefs-language select{padding:8px;border-radius:9px;border:1px solid #3a4b69;background:#17243a;color:inherit;font:inherit;font-size:12px}
+    .prefs-more{display:block;margin-top:16px;font-size:11px;color:#b7b0ff}
+    html[data-theme="light"]{filter:invert(.96) hue-rotate(180deg);background:#0b1020}
+    html[data-theme="light"] :is(img,video){filter:invert(1) hue-rotate(180deg)}
+    html[data-contrast="high"]{--muted:#dbe4f7;--line:#6d82ab;--text:#fff}
+    html[data-contrast="high"] :is(.metric span,.proof,.footer,.top nav,.note,.brand small){color:#e4ebfa}
+    html[data-text="small"] body{zoom:.9}html[data-text="large"] body{zoom:1.15}
+    html[data-motion="off"]{scroll-behavior:auto}
+    html[data-motion="off"] *{transition:none!important;animation:none!important}
+    html[data-motion="off"]::view-transition-old(root),html[data-motion="off"]::view-transition-new(root){animation:none!important}
+    @media(max-width:800px){.top-end{gap:8px}}
+    @media(max-width:560px){.brand small{display:none}}
   </style>
 </head>
 <body>
 <header class="top wrap">
-  <a class="brand" href="index.html"><span class="mark">∑</span><span>MathEvo<small>COMPRENDRE · S'ENTRAÎNER · PROGRESSER</small></span></a>
-  <nav><a href="#methode">La méthode</a><a href="#animations">Animations</a><a href="#offres">Offres</a><a class="btn secondary" href="app.html#home">Ouvrir l'application →</a></nav>
+  <a class="brand" href="index.html"><img class="mark" src="assets/icon.svg?v=2" alt="" width="40" height="40"><span>MathEvo<small>COMPRENDRE · S'ENTRAÎNER · PROGRESSER</small></span></a>
+  <div class="top-end"><nav><a href="#methode">La méthode</a><a href="#animations">Animations</a><a href="#offres">Offres</a><a class="btn secondary" href="app.html#home">Ouvrir l'application →</a></nav><button type="button" class="prefs-toggle" id="prefsToggle" aria-label="Paramètres" title="Paramètres" aria-expanded="false" aria-controls="prefsPanel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.97 19.35a1.7 1.7 0 0 0-1.88.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.88 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.97a1.7 1.7 0 0 0-.34-1.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.88.34H9.1a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.88-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.88v.08a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg></button></div>
 </header>
+<div class="prefs-panel" id="prefsPanel" role="dialog" aria-labelledby="prefsTitle" hidden></div>
 <main>
   <div class="wrap hero">
     <div>
@@ -45,8 +74,8 @@
       <div class="proof"><span>✓ <b>Accès gratuit</b> à la bêta</span><span>✓ Lycée & L1</span><span>✓ Sans carte bancaire</span></div>
     </div>
     <div class="visual">
-      <video controls muted playsinline preload="none" poster="assets/icon.svg">
-        <source src="assets/manim/euler_helix.mp4" type="video/mp4">
+      <video controls muted playsinline preload="metadata">
+        <source src="assets/manim/euler_helix.mp4#t=6" type="video/mp4">
       </video>
       <div class="visual-label"><b>Exponentielle complexe</b><span>Animation Manim</span></div>
       <div class="float-card"><strong>7 animations</strong>pour rendre les idées visibles</div>
@@ -106,5 +135,9 @@
   </section>
 </main>
 <footer class="footer"><div class="wrap"><span>© MathEvo · Apprendre avec exigence, progresser avec méthode.</span><span><a href="app.html#home">Application</a> · <a href="privacy.html">Confidentialité</a> · <a href="legal.html">Mentions légales</a></span></div></footer>
+<script src="locales.js?v=20261204-t1"></script>
+<script src="locales-extra.js?v=20261204-t1"></script>
+<script src="i18n.js?v=20261204-t1"></script>
+<script src="landing-settings.js?v=20261204-t1"></script>
 </body>
 </html>

@@ -34,7 +34,14 @@
     const split = value.indexOf(" : ");
     if (split > 0) {
       const head = lookup(value.slice(0, split + 2).trim(), column, index);
-      if (head !== null) return lead + head + " " + value.slice(split + 3).trim() + tail;
+      const rest = value.slice(split + 3).trim();
+      if (head !== null) return lead + head + " " + (lookup(rest, column, index) ?? rest) + tail;
+    }
+    // Libellés « A · B » : traduits seulement si chaque partie est connue ou est un code de niveau.
+    const parts = value.trim().split(" · ");
+    if (parts.length > 1) {
+      const done = parts.map(part => lookup(part, column, index) ?? (/^(L\d|Sup|\d+)$/.test(part) ? part : null));
+      if (done.every(part => part !== null)) return lead + done.join(" · ") + tail;
     }
     const [, before, core, after] = value.match(EDGES);
     const found = core ? lookup(core, column, index) : null;
@@ -94,10 +101,15 @@
   const nativeConfirm = root.confirm;
   root.confirm = message => nativeConfirm.call(root, translate(message, language, index));
 
+  const titleFr = root.document.title;
+  function retitle() { root.document.title = translate(titleFr, language, index); }
+
   P.onChange(prefs => {
     if (prefs.language === language) return;
     language = prefs.language;
     walk(root.document.body);
+    retitle();
   });
   walk(root.document.body);
+  retitle();
 })(typeof globalThis !== "undefined" ? globalThis : this);

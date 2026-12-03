@@ -476,6 +476,7 @@ function renderExercise(id){
  $$(".rating-btn").forEach(button=>button.onclick=()=>recordAttempt(e,+button.dataset.score));
  typesetExercise($("#exerciseDetail .question-box"));
 }
+document.addEventListener("maths2:content-language",()=>renderExercises());
 function recordAttempt(e,rating){
  const help=assistFor(e.id),assisted=help.hints>0||(help.solution&&!help.finishedFirst);
  const score=rating===2&&assisted?1:rating;

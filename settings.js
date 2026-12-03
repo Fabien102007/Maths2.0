@@ -31,7 +31,7 @@
       panel("language", "Langue",
         '<label class="setting-select">Langue de l’interface<select id="prefLanguage" data-no-i18n>' + languages + '</select></label>' +
         '<p class="subtle">Le tuteur IA et les textes générés utilisent aussi cette langue, sauf si tu en demandes une autre.</p>' +
-        (P.get().language === "fr" ? "" : '<p class="setting-note">Les cours, les exercices et les explications du laboratoire restent en français. Certains messages détaillés peuvent aussi rester en français.</p>')) +
+        (P.get().language === "fr" ? "" : '<p class="setting-note">Les titres et énoncés des exercices sont traduits. Les cours, indices, corrections, flashcards et l’intérieur du laboratoire restent en français.</p>')) +
       panel("account", "Compte",
         (signed
           ? '<p><b>Connecté</b> <span data-no-i18n></span></p><div class="setting-actions">' + button("account", "Gérer mon compte") + button("signout", "Se déconnecter") + '</div>'

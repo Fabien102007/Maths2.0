@@ -107,7 +107,7 @@ const core = JSON.parse(fs.readFileSync(path.join(root, "sw.js"), "utf8").match(
 for (const entry of core) {
   const local = entry.replace(/^\.\//, "").split("?")[0];
   if (local) assert.ok(fs.existsSync(path.join(root, local)), "sw.js : ressource absente " + entry);
-  if (entry.includes("?") && !local.startsWith("lab/")) assert.ok(appHtml.includes('"' + entry.replace(/^\.\//, "") + '"'), "sw.js : version différente de app.html " + entry);
+  if (entry.includes("?") && !local.startsWith("lab/")) assert.ok([appHtml, fs.readFileSync(path.join(root, "index.html"), "utf8")].some(page => page.includes('"' + entry.replace(/^\.\//, "") + '"')), "sw.js : version différente des pages " + entry);
 }
 
 // Chaque renvoi d'une section vers un théorème existe ; les cas corrigés restent affichés au bon endroit.

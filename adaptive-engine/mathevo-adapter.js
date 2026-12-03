@@ -42,7 +42,7 @@
     "practice": "Entraînement"
   };
   const PROOF_PATTERN = /(d[ée]montr|montre[rz]?\b|prouv|justifi)/i;
-  const isProofExercise = exercise => PROOF_PATTERN.test(exercise.question || "");
+  const isProofExercise = exercise => PROOF_PATTERN.test(exercise.questionFr || exercise.question || "");
 
   const topicCompetencies = topics => GRAPH.enrich(topics);
 
