@@ -1,16 +1,34 @@
 /* Mathevo Cloudflare Worker — auth-protected Stripe + feedback API.
    Secrets/configuration à définir dans les variables d'environnement Cloudflare:
    SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,
-   STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY, STRIPE_PRICE_ANNUAL, STRIPE_WEBHOOK_SECRET, APP_URL, ALLOWED_ORIGIN.
+   STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY, STRIPE_PRICE_ANNUAL, STRIPE_WEBHOOK_SECRET,
+   TUTOR_INTERNAL_SECRET, APP_URL, ALLOWED_ORIGIN.
+   ALLOW_TEST_MODE="true" uniquement pendant les essais : sans elle, une clé Stripe de test n'accorde rien.
 */
 // Statuts pour lesquels un abonnement existe déjà : un second achat provoquerait un double débit.
 const OPEN_STATUSES=["active","trialing","past_due","unpaid","incomplete","paused"];
 const ACTIVE_STATUSES=["active","trialing"];
+const FREE_MESSAGES=20;
+// Comparaison à durée constante.
+const sameText=(a,b)=>{if(a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;};
+// Si un webhook de fin d'abonnement se perd, l'accès ne reste pas ouvert indéfiniment.
+const GRACE_MS=3*86400000;
+// Les cartes de test sont publiques : en mode test, personne n'obtient Premium sauf autorisation explicite.
+const testBlocked=env=>/^(sk|rk)_test_/.test(env.STRIPE_SECRET_KEY||"")&&env.ALLOW_TEST_MODE!=="true";
+const knownPrices=env=>[env.STRIPE_PRICE_MONTHLY,env.STRIPE_PRICE_ANNUAL].filter(Boolean);
+// Premium = statut actif ET un de nos deux tarifs ET échéance non dépassée. En cas de doute : refus.
+const entitled=(env,row)=>{
+ if(testBlocked(env)||!row||!ACTIVE_STATUSES.includes(row.status))return false;
+ if(!knownPrices(env).includes(row.price_id))return false;
+ const end=Date.parse(row.current_period_end);
+ return Number.isFinite(end)&&end+GRACE_MS>Date.now();
+};
+const subscriptionRow=async(env,userId)=>(await db(env,"user_subscriptions?select=status,price_id,current_period_end,stripe_customer_id&user_id=eq."+encodeURIComponent(userId)))?.[0];
 // Erreur dont le message peut être montré à l'utilisateur. Toute autre erreur reste dans les journaux.
 class PublicError extends Error{constructor(message,status=400){super(message);this.status=status;}}
 // Une origine ne contient pas de chemin ; sans configuration, aucune origine n'est autorisée.
 const allowedOrigin=env=>{try{return new URL(env.ALLOWED_ORIGIN||env.APP_URL).origin}catch{return "null"}};
-const cors=(env)=>({"Access-Control-Allow-Origin":allowedOrigin(env),"Access-Control-Allow-Headers":"Authorization,Content-Type,Stripe-Signature","Access-Control-Allow-Methods":"GET,POST,OPTIONS","Vary":"Origin"});
+const cors=(env)=>({"Access-Control-Allow-Origin":allowedOrigin(env),"Access-Control-Allow-Headers":"Authorization,Content-Type,Stripe-Signature,X-Tutor-Internal-Secret","Access-Control-Allow-Methods":"GET,POST,OPTIONS","Vary":"Origin"});
 const json=(data,status=200,env={})=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json",...cors(env)}});
 const withQuery=(address,key,value)=>{const url=new URL(address);url.searchParams.set(key,value);return url.toString();};
 async function userFromRequest(request,env){
@@ -37,6 +55,8 @@ async function readSubscription(env,id){
 }
 async function syncSubscription(env,userId,subscriptionId,customerId){
  const sub=await readSubscription(env,subscriptionId);
+ // L'abonnement doit appartenir à cet utilisateur : celui qu'indique Stripe fait foi.
+ if(sub.metadata?.supabase_user_id&&sub.metadata.supabase_user_id!==userId)return;
  const stored=(await db(env,"user_subscriptions?select=stripe_subscription_id,status&user_id=eq."+encodeURIComponent(userId)))?.[0];
  // Un ancien abonnement terminé ne doit pas remplacer un abonnement actif plus récent.
  if(stored&&stored.stripe_subscription_id!==subscriptionId&&ACTIVE_STATUSES.includes(stored.status)&&!ACTIVE_STATUSES.includes(sub.status))return;
@@ -65,7 +85,7 @@ export default {
     const body=await request.text();
     if(!await verifyStripe(request,env.STRIPE_WEBHOOK_SECRET,body))return json({error:"Signature webhook invalide."},400,env);
     const event=JSON.parse(body),obj=event.data.object;
-    if(["checkout.session.completed","customer.subscription.updated","customer.subscription.deleted"].includes(event.type)){
+    if(["checkout.session.completed","customer.subscription.created","customer.subscription.updated","customer.subscription.deleted","customer.subscription.paused","customer.subscription.resumed"].includes(event.type)){
       const userId=obj.client_reference_id||obj.metadata?.supabase_user_id;
       const subscriptionId=event.type==="checkout.session.completed"?obj.subscription:obj.id;
       // En cas d'échec, la réponse d'erreur fait renvoyer l'évènement par Stripe : rien n'est supposé actif.
@@ -75,6 +95,7 @@ export default {
    }
    if(url.pathname==="/api/checkout"&&request.method==="POST"){
     const user=await userFromRequest(request,env);
+    if(testBlocked(env))throw new PublicError("L'abonnement n'est pas encore ouvert.",503);
     const payload=await request.json().catch(()=>({}));
     const plan=payload.plan==="annual"?"annual":payload.plan==="monthly"||!payload.plan?"monthly":null;
     if(!plan)throw new PublicError("Formule invalide. Choisis mensuel ou annuel.");
@@ -92,15 +113,12 @@ export default {
    }
    if(url.pathname==="/api/subscription"&&request.method==="POST"){
     const user=await userFromRequest(request,env);
-    const rows=await db(env,"user_subscriptions?select=status,current_period_end,stripe_customer_id&user_id=eq."+encodeURIComponent(user.id));
-    const row=rows?.[0];
-    return json({active:!!row&&ACTIVE_STATUSES.includes(row.status),status:row?.status||"inactive",currentPeriodEnd:row?.current_period_end||null,manageable:!!row?.stripe_customer_id},200,env);
+    const row=await subscriptionRow(env,user.id);
+    return json({active:entitled(env,row),status:row?.status||"inactive",currentPeriodEnd:row?.current_period_end||null,manageable:!!row?.stripe_customer_id},200,env);
    }
    if(url.pathname==="/api/ai-entitlement"&&request.method==="POST"){
     const user=await userFromRequest(request,env);
-    const rows=await db(env,"user_subscriptions?select=status&user_id=eq."+encodeURIComponent(user.id));
-    const row=rows?.[0];
-    return json({active:!!row&&ACTIVE_STATUSES.includes(row.status)},200,env);
+    return json({active:entitled(env,await subscriptionRow(env,user.id))},200,env);
    }
    if(url.pathname==="/api/portal"&&request.method==="POST"){
     const user=await userFromRequest(request,env);
@@ -115,6 +133,20 @@ export default {
     if(!["bug","cours","exercice","visualisation","idee","autre"].includes(data.category)||typeof data.message!=="string"||data.message.trim().length<5||data.message.length>4000)throw new PublicError("Retour incomplet ou invalide.");
     await db(env,"beta_feedback",{method:"POST",body:JSON.stringify({user_id:user.id,category:data.category,rating:Math.min(5,Math.max(1,Number(data.rating)||3)),message:data.message.trim()})});
     return json({ok:true},200,env);
+   }
+   // Quota des messages gratuits du tuteur : routes réservées au serveur du tuteur.
+   const quota=url.pathname.match(/^\/api\/ai-quota\/(reserve|release|status)$/);
+   if(quota&&request.method==="POST"){
+    if(!env.TUTOR_INTERNAL_SECRET||!sameText(request.headers.get("X-Tutor-Internal-Secret")||"",env.TUTOR_INTERNAL_SECRET))return json({error:"Accès interne refusé."},403,env);
+    const userId=(await request.json().catch(()=>({}))).user_id;
+    if(typeof userId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId))return json({error:"Identifiant utilisateur invalide."},400,env);
+    if(quota[1]==="status"){
+     const used=Number((await db(env,"ai_message_usage?select=messages_used&user_id=eq."+encodeURIComponent(userId)))?.[0]?.messages_used??0);
+     return json({ok:true,messagesUsed:used,remaining:Math.max(0,FREE_MESSAGES-used),allowed:used<FREE_MESSAGES},200,env);
+    }
+    const count=await db(env,"rpc/"+(quota[1]==="reserve"?"reserve_ai_message":"release_ai_message"),{method:"POST",body:JSON.stringify({p_user_id:userId})});
+    if(quota[1]==="release")return json({ok:true},200,env);
+    return json({allowed:Number.isInteger(count),messagesUsed:count,remaining:Number.isInteger(count)?Math.max(0,FREE_MESSAGES-count):0},200,env);
    }
    return json({error:"Route inconnue."},404,env);
   }catch(e){

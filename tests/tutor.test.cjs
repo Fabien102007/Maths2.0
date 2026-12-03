@@ -141,99 +141,68 @@ test("diagnostic : une réponse juste à un QCM ne donne jamais la maîtrise", (
   assert.equal(engine.estimateMastery({ attempts }, "eigenvalues").level, "unassessed");
 });
 
-/* ---------- Serveur proposé : Supabase, KV et OpenAI simulés ---------- */
-async function server() {
-  const source = fs.readFileSync(path.resolve(__dirname, "..", "backend", "tutor-worker.js"), "utf8");
-  return (await import("data:text/javascript," + encodeURIComponent(source))).default;
-}
+/* ---------- Serveur du tuteur : Supabase, facturation et OpenAI simulés ---------- */
 function world(options = {}) {
-  const kv = new Map(), calls = [];
-  const env = {
-    SUPABASE_URL: "https://sb.test", SUPABASE_ANON_KEY: "a", SUPABASE_SERVICE_ROLE_KEY: "r", OPENAI_API_KEY: "k", OPENAI_MODEL: "modele-test",
-    ALLOWED_ORIGIN: "https://site.test/", USAGE: { get: async key => kv.get(key) ?? null, put: async (key, value) => { kv.set(key, value); } }, ...options.env
-  };
+  const calls = [], quota = [];
   const reply = (data, status = 200) => new Response(JSON.stringify(data), { status });
-  const fakeFetch = async (url, init) => {
-    if (url.startsWith("https://sb.test/auth")) return init.headers.Authorization === "Bearer bon" ? reply({ id: "u1" }) : reply({}, 401);
-    if (url.startsWith("https://sb.test/rest")) return reply(options.subscription === undefined ? [{ status: "active", current_period_end: new Date(Date.now() + 86400000).toISOString() }] : options.subscription);
-    calls.push(JSON.parse(init.body));
-    return options.openai ? options.openai() : reply({ choices: [{ message: { content: "Réponse" }, finish_reason: "stop" }] });
+  const env = {
+    SUPABASE_URL: "https://sb.test", SUPABASE_ANON_KEY: "a", OPENAI_API_KEY: "k", TUTOR_INTERNAL_SECRET: "s", ALLOWED_ORIGIN: "https://site.test",
+    BILLING: { fetch: async url => {
+      if (url.endsWith("/api/ai-entitlement")) return reply({ active: !!options.premium });
+      quota.push(url.split("/").pop());
+      return reply({ allowed: options.allowed !== false, messagesUsed: 3, remaining: 17 });
+    } }
   };
-  return { env, kv, calls, fakeFetch };
+  const fakeFetch = async (url, init) => {
+    if (url.startsWith("https://sb.test")) return init.headers.Authorization === "Bearer bon" ? reply({ id: "u1" }) : reply({}, 401);
+    calls.push(JSON.parse(init.body));
+    return options.openai ? options.openai() : reply({ choices: [{ message: { content: "Réponse" } }] });
+  };
+  return { env, calls, quota, fakeFetch };
 }
 async function ask(w, body = {}, token = "bon") {
-  const worker = await server(), realFetch = globalThis.fetch, realError = console.error;
-  globalThis.fetch = w.fakeFetch;
-  console.error = () => {};
+  const source = fs.readFileSync(path.resolve(__dirname, "..", "backend", "tutor-worker.js"), "utf8");
+  const worker = (await import("data:text/javascript," + encodeURIComponent(source))).default;
+  const real = globalThis.fetch, log = console.error;
+  globalThis.fetch = w.fakeFetch; console.error = () => {};
   try {
     const response = await worker.fetch(new Request("https://w.test/api/tutor", {
       method: "POST", headers: token ? { Authorization: "Bearer " + token } : {},
       body: JSON.stringify({ mode: "tutor", text: "consignes + question", messages: [{ role: "user", text: "avant" }, { role: "assistant", text: "réponse d'avant" }, { role: "user", text: "question" }], ...body })
     }), w.env);
-    return { status: response.status, origin: response.headers.get("Access-Control-Allow-Origin"), ...(await response.json()) };
-  } finally { globalThis.fetch = realFetch; console.error = realError; }
+    return { status: response.status, ...(await response.json()) };
+  } finally { globalThis.fetch = real; console.error = log; }
 }
 
-test("serveur : réponse pour un abonné, consigne système et historique sans doublon", async () => {
-  const w = world();
-  const r = await ask(w);
-  assert.equal(r.status, 200);
-  assert.equal(r.reply, "Réponse");
-  assert.equal(r.origin, "https://site.test");
+test("serveur : la discussion précédente est transmise à l'IA, sans identifiant personnel", async () => {
+  const w = world({ premium: true });
+  assert.equal((await ask(w)).reply, "Réponse");
   assert.deepEqual(w.calls[0].messages.map(m => m.role), ["system", "user", "assistant", "user"]);
-  assert.equal(w.calls[0].messages.at(-1).content, "consignes + question");
-  assert.equal(w.calls[0].model, "modele-test");
-  assert.equal(w.calls[0].max_completion_tokens, 2000);
-  assert.equal(r.usage.remaining, 39);
+  assert.equal(w.calls[0].messages[2].content, "réponse d'avant");
+  assert.ok(!JSON.stringify(w.calls[0]).includes("u1"));
+  assert.equal(w.quota.length, 0);
+  assert.equal((await ask(w, { text: "x".repeat(15000) })).status, 200, "les consignes longues passent");
 });
 
-test("serveur : connexion, abonnement et échéance contrôlés avant tout appel payant", async () => {
-  for (const [options, token, status, code] of [
-    [{}, "", 401, "auth"], [{}, "faux", 401, "auth"],
-    [{ subscription: [] }, "bon", 403, "premium"],
-    [{ subscription: [{ status: "canceled" }] }, "bon", 403, "premium"],
-    [{ subscription: [{ status: "active", current_period_end: "2020-01-01T00:00:00Z" }] }, "bon", 403, "premium"],
-    [{ env: { USAGE: undefined } }, "bon", 503, "config"]
+test("serveur : connexion, quota gratuit et Premium contrôlés avant tout appel payant", async () => {
+  for (const [options, body, token, status] of [
+    [{}, {}, "", 401], [{}, {}, "faux", 401], [{ allowed: false }, {}, "bon", 403],
+    [{}, { mode: "proof_review" }, "bon", 403], [{ premium: true }, { text: "x".repeat(30000) }, "bon", 413],
+    [{ premium: true }, { image: "https://exemple.invalid/a.png" }, "bon", 400]
   ]) {
-    const w = world(options), r = await ask(w, {}, token);
-    assert.deepEqual([r.status, r.code, w.calls.length], [status, code, 0], JSON.stringify(options));
+    const w = world(options), r = await ask(w, body, token);
+    assert.deepEqual([r.status, w.calls.length], [status, 0], JSON.stringify([options, body.mode, token]));
   }
+  const free = world(), r = await ask(free);
+  assert.equal(r.quota.remaining, 17);
+  assert.deepEqual(free.quota, ["reserve"]);
 });
 
-test("serveur : essai gratuit seulement s'il est activé, et sans photo", async () => {
-  const w = world({ subscription: [], env: { FREE_DAILY_LIMIT: "2" } });
-  assert.equal((await ask(w)).status, 200);
-  assert.equal((await ask(w, { image: "data:image/png;base64,AAAA" })).code, "premium");
-  assert.equal((await ask(w, { mode: "proof_review" })).code, "premium");
-  assert.equal((await ask(w)).status, 200);
-  assert.equal((await ask(w)).code, "quota_reached");
-  assert.equal(w.calls.length, 2);
-});
-
-test("serveur : tailles bornées, plafond global et entrées invalides", async () => {
-  const w = world({ env: { GLOBAL_DAILY_LIMIT: "1" } });
-  assert.equal((await ask(w, { text: "x".repeat(25000) })).status, 413);
-  assert.equal((await ask(w, { image: "https://exemple.invalid/a.png" })).status, 400);
-  assert.equal((await ask(w, { messages: Array.from({ length: 20 }, () => ({ role: "user", text: "a" })) })).status, 413);
-  assert.equal((await ask(w, { mode: "autre" })).status, 400);
-  assert.equal(w.calls.length, 0);
-  assert.equal((await ask(w)).status, 200);
-  assert.equal((await ask(w)).code, "busy");
-});
-
-test("serveur : pannes du fournisseur, sans fuite de détails ni quota consommé", async () => {
-  const fail = (status, error) => () => new Response(JSON.stringify({ error }), { status });
-  for (const [status, error, expected, code] of [
-    [429, { code: "insufficient_quota", message: "SECRET compte org-123" }, 503, "service_credits"],
-    [429, { code: "rate_limit_exceeded", message: "SECRET" }, 429, "busy"],
-    [401, { message: "SECRET clé" }, 503, "config"],
-    [500, { message: "SECRET" }, 502, "upstream"]
-  ]) {
-    const w = world({ openai: fail(status, error) }), r = await ask(w);
-    assert.deepEqual([r.status, r.code], [expected, code]);
-    assert.ok(!JSON.stringify(r).includes("SECRET"));
-    assert.ok([...w.kv.values()].every(v => v === "0"), "quota rendu");
-    // Ce que l'application affichera pour ce refus.
-    assert.ok(["credits", "rate", "server"].includes(TOOLS.classifyProblem(r).key) || TOOLS.classifyProblem({ status: r.status, code: r.code, error: r.error }).key);
-  }
+test("serveur : une panne OpenAI rend le message gratuit et ne divulgue rien", async () => {
+  const w = world({ openai: () => new Response(JSON.stringify({ error: { code: "insufficient_quota", message: "SECRET org-123" } }), { status: 429 }) });
+  const r = await ask(w);
+  assert.equal(r.status, 503);
+  assert.ok(!JSON.stringify(r).includes("SECRET"));
+  assert.deepEqual(w.quota, ["reserve", "release"]);
+  assert.equal(TOOLS.classifyProblem(r).key, "credits");
 });

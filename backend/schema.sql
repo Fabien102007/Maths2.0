@@ -28,6 +28,8 @@ create table if not exists public.user_subscriptions (
 alter table public.user_subscriptions enable row level security;
 drop policy if exists "Users read their own subscription" on public.user_subscriptions;
 create policy "Users read their own subscription" on public.user_subscriptions for select using (auth.uid() = user_id);
+-- Personne ne peut s'attribuer Premium depuis le navigateur : seul le serveur (service role) écrit ici.
+revoke insert, update, delete, truncate on public.user_subscriptions from anon, authenticated;
 
 create table if not exists public.beta_feedback (
   id bigint generated always as identity primary key,
