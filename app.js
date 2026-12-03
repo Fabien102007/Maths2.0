@@ -380,6 +380,20 @@ function renderExercises(){
  activeExerciseStage="levels";
  renderExercises();
 }
+/* Ordre des thèmes : les notions sans prérequis d'abord, puis celles qui s'appuient dessus ; à égalité, l'ordre des cours. */
+const themeRanks=(()=>{const nodes=window.MathEvoGraph.enrich(TOPICS);return new Map(nodes.map((n,i)=>[n.id,window.MathEvoGraph.ancestors(nodes,n.id).length*1000+i]));})();
+const themeRank=id=>themeRanks.get(id)??1e9;
+// La liste (déjà triée) est découpée en un groupe par thème.
+function exerciseGroups(list){
+ const groups=new Map();
+ list.forEach(e=>{if(!groups.has(e.topic))groups.set(e.topic,[]);groups.get(e.topic).push(e);});
+ return [...groups].map(([id,items],index)=>{
+  const title=topic(id)?.title||"",solved=items.filter(e=>state.solved.includes(e.id)).length;
+  const level=adaptiveOn()?ADAPT.estimate(state.adaptive,id).level:"unassessed";
+  return '<section class="exercise-theme" data-theme-topic="'+esc(id)+'" aria-label="'+esc(title)+'"><h4 class="exercise-theme-title"><span class="exercise-theme-number">'+(index+1)+'</span><span class="exercise-theme-name">'+esc(title)+'</span><small>'+solved+' / '+items.length+' réussi(s)</small>'+(level!=="unassessed"?'<span class="ad-chip ad-'+level+'">'+esc(ADAPT.MASTERY_LABELS[level])+'</span>':'')+'</h4>'+
+   items.map(e=>'<button class="exercise-item '+(activeExercise===e.id?"selected":"")+'" data-ex="'+e.id+'"><span class="difficulty '+e.difficulty.toLowerCase()+'">'+e.difficulty+'</span><b>'+esc(e.title)+'</b><i>'+(state.solved.includes(e.id)?"✓":"→")+'</i></button>').join("")+'</section>';
+ }).join("");
+}
 function renderExerciseBrowser(){
  const q=($("#exerciseSearch")?.value||"").toLowerCase(),diff=activeExerciseDifficulty;
  const topicsView=$("#exerciseTopicsView"),detail=$("#exerciseWorkspace"),levelList=$("#exerciseTopicList");
@@ -413,8 +427,8 @@ function renderExerciseBrowser(){
  levelList.hidden=true;detail.hidden=false;topicsView.classList.add("exercise-level-selected");
  $("#exerciseTopicHeading").textContent=activeExerciseCategory+" · "+(activeExerciseTrack||activeExerciseLevel)+" · "+diff;
  $("#exerciseDifficulty").value=diff;
- const list=inCategory.filter(e=>matchesStudyLevel(e)&&e.difficulty===diff&&(!q||(e.title+" "+e.question+" "+(topic(e.topic)?.title||"")).toLowerCase().includes(q))).sort((a,b)=>topicPriority(a.topic)-topicPriority(b.topic));
- $("#exerciseList").innerHTML=list.map(e=>'<button class="exercise-item '+(activeExercise===e.id?"selected":"")+'" data-ex="'+e.id+'"><span class="difficulty '+e.difficulty.toLowerCase()+'">'+e.difficulty+'</span><b>'+esc(e.title)+'</b><small>'+esc(topic(e.topic)?.title||"")+'</small><i>'+(state.solved.includes(e.id)?"✓":"→")+'</i></button>').join("")||'<p class="subtle">Aucun exercice disponible à ce niveau pour le moment.</p>';
+ const list=inCategory.filter(e=>matchesStudyLevel(e)&&e.difficulty===diff&&(!q||(e.title+" "+e.question+" "+(topic(e.topic)?.title||"")).toLowerCase().includes(q))).sort((a,b)=>themeRank(a.topic)-themeRank(b.topic));
+ $("#exerciseList").innerHTML=exerciseGroups(list)||'<p class="subtle">Aucun exercice disponible à ce niveau pour le moment.</p>';
  $(".exercise-layout").classList.toggle("exercise-open",!!activeExercise);
  $$("#exerciseList [data-ex]").forEach(b=>b.onclick=()=>openExercise(b.dataset.ex));
  if(activeExercise&&list.some(e=>e.id===activeExercise))renderExercise(activeExercise);

@@ -10,6 +10,7 @@ window.MathEvoLocales = [
 ["Université · Première année de licence","University · First year","Universidad · Primer curso","Universidade · Primeiro ano","Universität · Erstes Studienjahr","Università · Primo anno"],
 ["Prépa","Prep classes","Clases preparatorias","Curso preparatório","Vorbereitungsklassen","Classi preparatorie"],
 ["Classes préparatoires · Sup puis Spé","French prep classes · Sup then Spé","Clases preparatorias · Sup y Spé","Preparatórias · Sup e Spé","Vorbereitungsklassen · Sup, dann Spé","Classi preparatorie · Sup poi Spé"],
+["{n} / {n} réussi(s)","{n} / {n} solved","{n} / {n} resueltos","{n} / {n} resolvidos","{n} / {n} gelöst","{n} / {n} risolti"],
 ["ESPACE DE TRAVAIL","WORKSPACE","ESPACIO DE TRABAJO","ESPAÇO DE TRABALHO","ARBEITSBEREICH","AREA DI LAVORO"],
 ["Vue d'ensemble","Overview","Resumen","Visão geral","Übersicht","Panoramica"],
 ["Cours","Courses","Cursos","Aulas","Kurse","Lezioni"],

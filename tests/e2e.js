@@ -693,6 +693,43 @@
       localStorage.setItem("mathevo_prefs_v1", JSON.stringify({ language: "fr" })); await boot();
       check(!wide.length, wide.join(", "));
     });
+    await test("exercices : classés par thème pour chaque niveau, domaine et difficulté", async () => {
+      await boot(); premium(); w.document.dispatchEvent(new w.CustomEvent("maths2:subscription-updated"));
+      const problems = []; let lists = 0, themed = 0;
+      const ids = new Map(w.EXERCISES.map(e => [e.id, e.topic]));
+      for (const [level, track] of [["Terminale"], ["L1"], ["Prépa", "Sup"], ["Prépa", "Spé"]]) {
+        for (const category of ["Analyse", "Algèbre"]) {
+          await nav("home"); await nav("exercises");
+          for (let n = 0; n < 6 && !q("[data-ex-level]")?.offsetParent; n++) { (qq("[data-ex-back-levels],[data-ex-back-categories],#exerciseBackThemes").find(b => b.offsetParent))?.click(); await wait(120); }
+          q('[data-ex-level="' + level + '"]')?.click(); await wait(120);
+          if (track) { q('[data-ex-track="' + track + '"]')?.click(); await wait(120); }
+          q('[data-ex-category="' + category + '"]')?.click(); await wait(120);
+          q('[data-study-action="exercises"]')?.click(); await wait(150);
+          for (const diff of ["Facile", "Intermédiaire", "Avancé"]) {
+            const select = q("#exerciseDifficulty"); const card = q('[data-ex-diff="' + diff + '"]');
+            if (card?.offsetParent) card.click(); else { select.value = diff; select.dispatchEvent(new w.Event("change")); }
+            await wait(150); lists++;
+            const items = qq("#exerciseList [data-ex]"), sections = qq("#exerciseList .exercise-theme"), label = [level, track, category, diff].filter(Boolean).join(" ");
+            if (!items.length) continue;
+            themed++;
+            const names = sections.map(s => s.dataset.themeTopic);
+            if (new Set(names).size !== names.length) problems.push(label + " : thème répété");
+            if (sections.reduce((n, s) => n + s.querySelectorAll("[data-ex]").length, 0) !== items.length) problems.push(label + " : exercice hors thème");
+            for (const section of sections) for (const item of section.querySelectorAll("[data-ex]")) if (ids.get(item.dataset.ex) !== section.dataset.themeTopic) problems.push(label + " : " + item.dataset.ex + " mal classé");
+            const position = id => names.indexOf(id);
+            for (const [before, after] of [["limits", "continuity"], ["continuity", "derivative"], ["derivative", "integrals"], ["vector-spaces", "linear-maps"], ["linear-maps", "eigenvalues"]]) if (position(before) >= 0 && position(after) >= 0 && position(before) > position(after)) problems.push(label + " : ordre " + before + "/" + after);
+          }
+        }
+      }
+      check(themed >= 12, "trop peu de listes vérifiées : " + themed + " / " + lists);
+      check(!problems.length, problems.slice(0, 6).join(" ; "));
+    });
+    await test("exercices : liste classée sans débordement à 375 px, exercice ouvrable", async () => {
+      await boot("", 375); await openExercise(); q("#exerciseBack").click(); await wait(300);
+      check(q("#exerciseList .exercise-theme-title"), "aucun titre de thème");
+      check(d.documentElement.scrollWidth - d.documentElement.clientWidth <= 1, "débordement");
+      q("#exerciseList [data-ex]").click(); await wait(300); check(q("#selfAnswer"), "exercice non ouvert"); await boot();
+    });
     await test("révisions : une carte mémoire se retourne et s'évalue", async () => {
       await nav("review"); q('[data-review-category="Analyse"]').click(); await wait(150); q('[data-review-level="L1"]').click(); await wait(150);
       q('[data-review-mode="memorisation"]').click(); await wait(300); const before = state().reviewCount || 0;

@@ -963,3 +963,9 @@ html[data-text="large"] :is(.view:not(#view-visuals),.account-dialog){zoom:1.15}
 html[data-text="large"] .exercise-notebook-details{zoom:.87}
 /* Animations désactivées */
 html[data-motion="off"] *,html[data-motion="off"] *::before,html[data-motion="off"] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+
+/* Exercices classés par thème */
+#view-exercises .exercise-theme{display:grid;gap:7px;margin:0 0 16px;min-width:0}
+#view-exercises .exercise-theme-title{position:sticky;top:-2px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:6px 9px;margin:0;padding:9px 10px;border:1px solid var(--line);border-left:3px solid #8c81ed;border-radius:10px;background:#141f36;font-size:12px;line-height:1.4}
+.exercise-theme-number{display:grid;place-items:center;min-width:20px;height:20px;border-radius:6px;background:#8c81ed33;font-size:10px}
+.exercise-theme-name{flex:1 1 130px;min-width:0;overflow-wrap:anywhere}.exercise-theme-title small{color:var(--muted);font-weight:500;font-size:10px}
