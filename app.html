@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-qG5+DK8BH0L2XJtDGER+i5eLUGH3kGtDT9bprM5qUjo=' 'sha256-7HYX9MjVtPcQ6rq3y6zD6K+0nLwahKvVRs/uS0Mfy0s=' 'sha256-JH1HcyYxt5KJQwuEsbRvh3ukFrWlbYYQrqfuZSQumXs=' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://oppuxvbxojfqalbvchtq.supabase.co wss://oppuxvbxojfqalbvchtq.supabase.co https://mathevo-billing.freitasaguiarfabien.workers.dev https://shiny-credit-68ac.freitasaguiarfabien.workers.dev https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="theme-color" content="#0b1020">
   <meta name="description" content="MathEvo — apprendre, comprendre et maîtriser les mathématiques.">
   <title>MathEvo — Maîtriser les mathématiques</title>
@@ -22,14 +23,16 @@ window.MathJax = {
   <script>
 window.__mathJaxReady = new Promise(resolve => {
   const sources = [
-    "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js",
-    "https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.min.js"
+    ["https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js", "sha384-KKWa9jJ1MZvssLeOoXG6FiOAZfAgmzsIIfw8BXwI9+kYm0lPCbC6yTQPBC00F1/L"],
+    ["https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.min.js", ""]
   ];
   let index = 0;
   const loadNext = () => {
     if (index >= sources.length) { console.error("MathJax indisponible sur les deux CDN."); resolve(null); return; }
     const script = document.createElement("script");
-    script.src = sources[index++];
+    const [source, hash] = sources[index++];
+    script.src = source;
+    if (hash) { script.integrity = hash; script.crossOrigin = "anonymous"; }
     script.onload = () => Promise.resolve(window.MathJax?.startup?.promise).then(() => resolve(window.MathJax)).catch(() => resolve(null));
     script.onerror = loadNext;
     document.head.appendChild(script);
@@ -261,8 +264,8 @@ window.__mathJaxReady = new Promise(resolve => {
     <p class="account-footnote">La progression reste enregistrée sur cet appareil. La synchronisation entre appareils est encore en cours de validation.</p>
   </div>
 </div>
-  <script defer src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
   <script defer src="config.js?v=20261201-p2"></script>
   <script defer src="data.js?v=20261201-lot1"></script>
   <script defer src="curriculum.js?v=20261201-lot1"></script>

@@ -127,3 +127,17 @@ test("quotas du tuteur : réservés au serveur du tuteur", async () => {
     assert.equal((await w.call("/api/ai-quota/reserve", { body: { user_id: "x" }, headers: { "X-Tutor-Internal-Secret": "interne" } })).status, 400);
   } finally { delete env.TUTOR_INTERNAL_SECRET; }
 });
+
+test("limite de débit : appliquée aux routes avec compte, pas à la vérification interne du tuteur", async () => {
+  const worker = (await import("data:text/javascript," + encodeURIComponent(source))).default;
+  const fake = async url => new URL(url).pathname === "/auth/v1/user" ? new Response(JSON.stringify({ id: "u1" })) : new Response("[]");
+  const limited = { ...env, API_RATE_LIMITER: { limit: async () => ({ success: false }) } };
+  const real = globalThis.fetch;
+  globalThis.fetch = fake;
+  try {
+    const post = route => worker.fetch(new Request("https://w.test" + route, { method: "POST", headers: { Authorization: "Bearer u1" }, body: "{}" }), limited);
+    assert.equal((await post("/api/subscription")).status, 429);
+    assert.equal((await post("/api/checkout")).status, 429);
+    assert.equal((await post("/api/ai-entitlement")).status, 200);
+  } finally { globalThis.fetch = real; }
+});

@@ -41,3 +41,57 @@ create table if not exists public.beta_feedback (
 );
 alter table public.beta_feedback enable row level security;
 -- Les retours sont insérés par le Worker avec la clé service role, jamais depuis le navigateur.
+
+-- Quota des messages gratuits du tuteur IA.
+-- La table et les fonctions ne sont accessibles qu'au serveur (clé service role) :
+-- sans cela, un élève pourrait remettre son compteur à zéro depuis le navigateur.
+create table if not exists public.ai_message_usage (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  messages_used integer not null default 0 check (messages_used >= 0),
+  updated_at timestamptz not null default now()
+);
+alter table public.ai_message_usage enable row level security;
+revoke all on public.ai_message_usage from anon, authenticated;
+
+-- Réserve un message de façon atomique. Renvoie le nombre de messages utilisés après réservation,
+-- ou NULL si le quota (20 par défaut, à garder identique à FREE_MESSAGES dans worker.js) est atteint.
+create or replace function public.reserve_ai_message(p_user_id uuid, p_limit integer default 20)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_count integer;
+begin
+  insert into public.ai_message_usage (user_id, messages_used)
+  values (p_user_id, 0)
+  on conflict (user_id) do nothing;
+
+  update public.ai_message_usage
+     set messages_used = messages_used + 1, updated_at = now()
+   where user_id = p_user_id and messages_used < p_limit
+  returning messages_used into v_count;
+
+  return v_count; -- NULL si aucune ligne mise à jour : quota épuisé
+end;
+$$;
+
+-- Restitue un message réservé quand l'appel à l'IA a échoué (jamais en dessous de zéro).
+create or replace function public.release_ai_message(p_user_id uuid)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  update public.ai_message_usage
+     set messages_used = greatest(messages_used - 1, 0), updated_at = now()
+   where user_id = p_user_id;
+$$;
+
+-- Réservé au serveur : ni anon ni authenticated ne peuvent appeler ces fonctions.
+revoke all on function public.reserve_ai_message(uuid, integer) from public, anon, authenticated;
+revoke all on function public.release_ai_message(uuid) from public, anon, authenticated;
+grant execute on function public.reserve_ai_message(uuid, integer) to service_role;
+grant execute on function public.release_ai_message(uuid) to service_role;
+grant select, insert, update on public.ai_message_usage to service_role;

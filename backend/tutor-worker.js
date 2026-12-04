@@ -1,13 +1,24 @@
 /* Worker du tuteur MathEvo (shiny-credit-68ac). Version corrigée du code en ligne.
    Secrets : OPENAI_API_KEY, TUTOR_INTERNAL_SECRET. Variables : SUPABASE_URL, SUPABASE_ANON_KEY,
-   ALLOWED_ORIGIN, OPENAI_MODEL (facultatif). Liaison de service : BILLING → mathevo-billing. */
+   ALLOWED_ORIGIN (obligatoire), liaison TUTOR_RATE_LIMITER (facultative), OPENAI_MODEL (facultatif). Liaison de service : BILLING → mathevo-billing. */
 
 const LIMITS = { text: 24000, turn: 6000, history: 24000, turns: 10, image: 8000000, body: 9000000 };
 
+function allowedOrigin(env) {
+  try { return new URL(env.ALLOWED_ORIGIN).origin; } catch { return "null"; }
+}
+
+// Limite par utilisateur (liaison « Rate Limiting » de Cloudflare, facultative). Sans liaison, aucune limite supplémentaire.
+async function checkRate(env, userId) {
+  if (!env.TUTOR_RATE_LIMITER) return;
+  const { success } = await env.TUTOR_RATE_LIMITER.limit({ key: userId });
+  if (!success) throw new Refusal(429, "Trop de messages en peu de temps. Réessaie dans une minute.");
+}
+
 function cors(env) {
   return {
-    // Sans configuration, seul le site MathEvo est autorisé.
-    "Access-Control-Allow-Origin": env.ALLOWED_ORIGIN || "https://mathevo-app.github.io",
+    // Sans configuration, aucune origine n'est autorisée : ALLOWED_ORIGIN doit être défini (origine sans chemin).
+    "Access-Control-Allow-Origin": allowedOrigin(env),
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Vary": "Origin"
@@ -112,6 +123,7 @@ export default {
       if (!env.OPENAI_API_KEY || !env.SUPABASE_URL || !env.SUPABASE_ANON_KEY || !env.BILLING) throw new Error("Configuration du tuteur incomplète.");
       const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
       const user = await authenticate(token, env);
+      await checkRate(env, user.id);
       const { mode, text, image, messages } = await readPayload(request);
 
       const isPremium = await checkPremium(token, env);

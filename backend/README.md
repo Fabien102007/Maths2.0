@@ -45,3 +45,6 @@ Le client authentifie l'utilisateur avec Supabase Auth et synchronise son objet 
 - Vérifier le statut d'abonnement côté serveur pour chaque fonctionnalité Premium; ne jamais se fier à l'état envoyé par le navigateur.
 - Faire une revue de sécurité et de conformité RGPD, CGV et droit de rétractation.
 - Remplacer le texte de test par les véritables coordonnées de l'éditeur et les prestataires confirmés.
+
+
+Limite de débit (facultative) : liaison « Rate Limiting » `API_RATE_LIMITER` sur ce Worker (par utilisateur connecté). La route `/api/ai-entitlement`, appelée par le tuteur, n'est pas comptée ici.

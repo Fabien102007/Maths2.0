@@ -206,3 +206,18 @@ test("serveur : une panne OpenAI rend le message gratuit et ne divulgue rien", a
   assert.deepEqual(w.quota, ["reserve", "release"]);
   assert.equal(TOOLS.classifyProblem(r).key, "credits");
 });
+
+test("serveur : sans ALLOWED_ORIGIN aucune origine n'est autorisée, et la limite de débit est appliquée", async () => {
+  const source = fs.readFileSync(path.resolve(__dirname, "..", "backend", "tutor-worker.js"), "utf8");
+  const worker = (await import("data:text/javascript," + encodeURIComponent(source))).default;
+  const options = (env) => worker.fetch(new Request("https://w.test/api/tutor", { method: "OPTIONS" }), env);
+  assert.equal((await options({})).headers.get("Access-Control-Allow-Origin"), "null");
+  assert.equal((await options({ ALLOWED_ORIGIN: "https://site.test/app.html" })).headers.get("Access-Control-Allow-Origin"), "https://site.test");
+
+  const w = world({ premium: true });
+  const keys = [];
+  w.env.TUTOR_RATE_LIMITER = { limit: async ({ key }) => { keys.push(key); return { success: false }; } };
+  const r = await ask(w);
+  assert.deepEqual([r.status, w.calls.length, keys], [429, 0, ["u1"]]);
+  assert.equal(w.quota.length, 0, "aucun message gratuit consommé");
+});
