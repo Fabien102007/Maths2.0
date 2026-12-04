@@ -129,6 +129,7 @@
      if(form)form.hidden=false;
      if(signed)signed.hidden=true;
      open.textContent="Mon compte";
+     ["accountUpgradePreview","accountUpgradePreviewAnnual"].forEach(id=>{const button=document.getElementById(id);if(button){button.disabled=!ready();button.textContent=id.endsWith("Annual")?"Choisir l'annuel · 49,99 €/an":"Choisir le mensuel · 5,99 €/mois";}});
      message(ready()?"Connecte-toi pour retrouver ton compte.":"La création de compte n'est pas disponible pour le moment. Le mode invité reste accessible.");
    }
  };
@@ -183,6 +184,7 @@
    if(data.session)await refresh(data.session);
  });
  const startCheckout=async plan=>{
+   if(!session){message("Connecte-toi ou crée un compte ci-dessus pour choisir ton abonnement.");const email=document.getElementById("accountEmail");email?.scrollIntoView({block:"center"});email?.focus();return;}
    try{message("Préparation du paiement sécurisé…");const data=await callWorker("/api/checkout",{plan});if(data.url)location.href=data.url;else message("Stripe n'a pas retourné de lien de paiement.");}
    catch(e){message(e.message);}
  };

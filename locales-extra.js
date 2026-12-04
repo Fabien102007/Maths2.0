@@ -483,5 +483,6 @@ window.MathEvoLocales.push(
 ["À venir","Coming up","Próximamente","A seguir","Demnächst","In arrivo"],
 ["Les exercices de niveau facile apparaissent ici.","Easy exercises appear here.","Aquí aparecen los ejercicios fáciles.","Os exercícios fáceis aparecem aqui.","Hier erscheinen die leichten Aufgaben.","Qui compaiono gli esercizi facili."],
 ["Les exercices de niveau intermédiaire apparaissent ici.","Intermediate exercises appear here.","Aquí aparecen los ejercicios intermedios.","Os exercícios intermédios aparecem aqui.","Hier erscheinen die mittleren Aufgaben.","Qui compaiono gli esercizi intermedi."],
-["Les exercices de niveau avancé apparaissent ici.","Advanced exercises appear here.","Aquí aparecen los ejercicios avanzados.","Os exercícios avançados aparecem aqui.","Hier erscheinen die fortgeschrittenen Aufgaben.","Qui compaiono gli esercizi avanzati."]
+["Les exercices de niveau avancé apparaissent ici.","Advanced exercises appear here.","Aquí aparecen los ejercicios avanzados.","Os exercícios avançados aparecem aqui.","Hier erscheinen die fortgeschrittenen Aufgaben.","Qui compaiono gli esercizi avanzati."],
+["Connecte-toi ou crée un compte ci-dessus pour choisir ton abonnement.","Sign in or create an account above to choose your subscription.","Inicia sesión o crea una cuenta arriba para elegir tu suscripción.","Inicia sessão ou cria uma conta acima para escolher a assinatura.","Melde dich oben an oder erstelle ein Konto, um dein Abo zu wählen.","Accedi o crea un account qui sopra per scegliere l'abbonamento."]
 );
