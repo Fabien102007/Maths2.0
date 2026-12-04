@@ -85,6 +85,7 @@ async function call(request, { row = null, stripeStatus = "active", stripeFails 
       return reply(row ? [row] : []);
     }
     if (url.includes("/v1/subscriptions/")) return stripeFails ? reply({ error: { message: "panne" } }, 500) : reply({ status: stripeStatus, customer: "cus_1", items: { data: [{ price: { id: "price_m" }, current_period_end: 1900000000 }] } });
+    if (/api\.stripe\.com\/v1\/(subscriptions|checkout\/sessions)\?/.test(url)) return reply({ data: [] });
     if (url.includes("api.stripe.com")) return reply({ id: "cus_new", url: "https://paiement.test/session" });
     throw new Error("Appel inattendu : " + url);
   };
@@ -136,7 +137,7 @@ test("achat : refusé pour tout abonnement déjà ouvert", async () => {
 test("achat : possible après résiliation, avec une adresse de retour valide", async () => {
   const out = await call(post("/api/checkout", { plan: "annual_commit" }), { row: { status: "canceled", stripe_customer_id: "cus_1" } });
   assert.equal(out.status, 200);
-  const sent = new URLSearchParams(out.outgoing.find(c => c.url.includes("checkout/sessions")).body);
+  const sent = new URLSearchParams(out.outgoing.find(c => c.url.endsWith("/checkout/sessions")).body);
   assert.equal(sent.get("success_url"), env.APP_URL + "?payment=success");
   assert.equal(sent.get("line_items[0][price]"), "price_a");
 });

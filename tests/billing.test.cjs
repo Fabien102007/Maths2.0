@@ -6,11 +6,11 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 
 const source = fs.readFileSync(path.resolve(__dirname, "..", "backend", "worker.js"), "utf8");
-const env = { SUPABASE_URL: "https://sb.test", SUPABASE_ANON_KEY: "a", SUPABASE_SERVICE_ROLE_KEY: "r", STRIPE_SECRET_KEY: "k", STRIPE_PRICE_MONTHLY: "price_m", STRIPE_PRICE_ANNUAL: "price_a", STRIPE_WEBHOOK_SECRET: "secret-test", APP_URL: "https://app.test/app.html" };
+const env = { SUPABASE_URL: "https://sb.test", SUPABASE_ANON_KEY: "a", SUPABASE_SERVICE_ROLE_KEY: "r", STRIPE_SECRET_KEY: "k", STRIPE_PRICE_MONTHLY: "price_m", STRIPE_PRICE_MONTHLY_FLEX: "price_mf", STRIPE_PRICE_ANNUAL: "price_a", STRIPE_WEBHOOK_SECRET: "secret-test", APP_URL: "https://app.test/app.html" };
 const later = () => Math.floor(Date.now() / 1000) + 30 * 86400;
 const subscription = (over = {}) => ({ id: "sub_1", status: "active", customer: "cus_1", metadata: { supabase_user_id: "u1" }, current_period_end: later(), items: { data: [{ price: { id: "price_m" } }] }, ...over });
 
-async function world(subs = {}) {
+async function world(subs = {}, stripeState = {}) {
   const worker = (await import("data:text/javascript," + encodeURIComponent(source))).default;
   const rows = new Map(), sent = [];
   const reply = (data, status = 200) => new Response(JSON.stringify(data), { status });
@@ -24,8 +24,12 @@ async function world(subs = {}) {
       const id = u.searchParams.get("user_id").slice(3);
       return reply(rows.has(id) ? [rows.get(id)] : []);
     }
+    const get = !init.method || init.method === "GET";
+    if (get && u.pathname.startsWith("/v1/customers/")) return stripeState.missing ? reply({ error: { code: "resource_missing" } }, 404) : reply({ id: u.pathname.split("/").pop() });
+    if (get && u.pathname === "/v1/subscriptions") return reply({ data: stripeState.subscriptions || [] });
+    if (get && u.pathname === "/v1/checkout/sessions") return reply({ data: stripeState.sessions || [] });
     if (u.pathname.startsWith("/v1/subscriptions/")) { const s = subs[u.pathname.split("/").pop()]; return s ? reply(s) : reply({}, 404); }
-    sent.push({ path: u.pathname, body: Object.fromEntries(new URLSearchParams(init.body)) });
+    sent.push({ path: u.pathname, body: Object.fromEntries(new URLSearchParams(init.body)), key: init.headers["Idempotency-Key"] });
     return reply(u.pathname === "/v1/customers" ? { id: "cus_new" } : { url: "https://checkout.test" });
   };
   const call = async (route, { token, body = {}, headers = {} } = {}) => {
@@ -126,4 +130,49 @@ test("quotas du tuteur : réservés au serveur du tuteur", async () => {
     assert.equal((await w.call("/api/ai-quota/status", { body: { user_id: id }, headers: { "X-Tutor-Internal-Secret": "interne" } })).remaining, 17);
     assert.equal((await w.call("/api/ai-quota/reserve", { body: { user_id: "x" }, headers: { "X-Tutor-Internal-Secret": "interne" } })).status, 400);
   } finally { delete env.TUTOR_INTERNAL_SECRET; }
+});
+
+test("double paiement : abonnement déjà connu de Stripe, page ouverte réutilisée ou expirée", async () => {
+  const paid = await world({}, { subscriptions: [{ status: "active" }] });
+  assert.equal((await paid.call("/api/checkout", { token: "u1", body: { plan: "annual_commit" } })).status, 409);
+  const open = { sessions: [{ id: "cs_1", url: "https://checkout.test/ouverte", metadata: { plan: "annual_commit" } }] };
+  const same = await world({}, open);
+  assert.equal((await same.call("/api/checkout", { token: "u1", body: { plan: "annual_commit" } })).url, "https://checkout.test/ouverte");
+  const other = await world({}, open);
+  await other.call("/api/checkout", { token: "u1", body: { plan: "monthly_flex" } });
+  assert.deepEqual(other.sent.map(s => s.path), ["/v1/customers", "/v1/checkout/sessions/cs_1/expire", "/v1/checkout/sessions"]);
+  assert.ok(other.sent.at(-1).key.endsWith("-cs_1"));
+});
+
+test("passage test → réel : une ancienne ligne de test ne bloque pas l'achat et ne donne rien", async () => {
+  const w = await world({}, { missing: true });
+  w.rows.set("u1", { user_id: "u1", status: "active", stripe_customer_id: "cus_ancien", price_id: "price_test", current_period_end: new Date(Date.now() + 86400000).toISOString() });
+  assert.equal(await w.premium(), false);
+  assert.equal((await w.call("/api/portal", { token: "u1" })).status, 404);
+  assert.equal((await w.call("/api/checkout", { token: "u1", body: { plan: "annual_commit" } })).status, 200);
+  assert.equal(w.sent[0].path, "/v1/customers");
+  assert.ok(w.sent[0].key.endsWith("-cus_ancien"));
+});
+
+test("un impayé récent n'est pas effacé par la fin d'un ancien abonnement", async () => {
+  const w = await world({ sub_ancien: subscription({ id: "sub_ancien", status: "canceled" }) });
+  w.rows.set("u1", { user_id: "u1", status: "past_due", stripe_subscription_id: "sub_recent" });
+  await w.hook("customer.subscription.deleted", subscription({ id: "sub_ancien" }));
+  assert.equal(w.rows.get("u1").status, "past_due");
+});
+
+test("résiliation : l'abonnement visé est celui enregistré côté serveur", async () => {
+  const w = await world();
+  w.rows.set("u1", { user_id: "u1", status: "active", stripe_customer_id: "cus_1", stripe_subscription_id: "sub_1" });
+  assert.equal((await w.call("/api/portal", { token: "u1", body: { flow: "cancel", subscription: "sub_autrui" } })).status, 200);
+  assert.equal(w.sent.at(-1).body["flow_data[subscription_cancel][subscription]"], "sub_1");
+  await w.call("/api/portal", { token: "u1" });
+  assert.equal(w.sent.at(-1).body["flow_data[type]"], undefined);
+});
+
+test("sécurité des pages : MathJax sûr, PDF sans exécution, scripts externes vérifiés", () => {
+  const read = name => fs.readFileSync(path.resolve(__dirname, "..", name), "utf8");
+  assert.ok(read("app.html").includes("load: ['ui/safe']"));
+  for (const call of read("app.js").match(/getDocument\(\{[^}]*\}\)/g)) assert.ok(call.includes("isEvalSupported:false"));
+  for (const tag of read("app.html").match(/<script[^>]+src="https:[^>]+>/g)) assert.ok(tag.includes("integrity="), tag);
 });

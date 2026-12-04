@@ -23,6 +23,8 @@ async function world({ sub, row, portals = [] } = {}) {
       return reply(row ? [row] : []);
     }
     if (method === "GET" && u.pathname === "/v1/billing_portal/configurations") return reply({ data: portals });
+    if (method === "GET" && u.pathname.startsWith("/v1/customers/")) return reply({ id: "cus_1" });
+    if (method === "GET" && (u.pathname === "/v1/subscriptions" || u.pathname === "/v1/checkout/sessions")) return reply({ data: [] });
     if (method === "GET") return sub ? reply(sub) : reply({}, 404);
     calls.push({ method, path: u.pathname, body: init.body ? Object.fromEntries(new URLSearchParams(init.body)) : null });
     return reply({ id: u.pathname.includes("configurations") ? "bpc_new" : "cus_new", url: "https://stripe.test" });
@@ -83,6 +85,9 @@ test("engagement : résiliation masquée pendant 12 mois, puis rendue", async ()
     await w.call("/api/portal");
     assert.equal(w.sent("/billing_portal/sessions")[0].body.configuration, undefined);
   }
+  const early = await world({ sub: subscription("price_mc"), row: stored("price_mc") });
+  assert.equal((await early.call("/api/portal", { flow: "cancel" })).status, 409);
+  assert.equal(early.sent("/billing_portal/sessions").length, 0);
   const broken = await world({ row: stored("price_mc") });
   assert.equal((await broken.call("/api/portal")).status, 500);
   assert.equal(broken.sent("/billing_portal/sessions").length, 0);

@@ -113,6 +113,7 @@
      // Le Worker vérifie lui-même les abonnements déjà actifs lors du checkout. Une panne ponctuelle de lecture du statut ne doit pas bloquer le bouton d'achat.
      upgradeButtons.forEach(button=>{button.disabled=!billingReady||premiumActive||paymentIssue;});
      if(manage){manage.disabled=!billingReady||!(hasSubscription||subscription?.manageable);manage.textContent=hasSubscription||subscription?.manageable?"Gérer mon abonnement":"Aucun abonnement actif";}
+     const cancel=document.getElementById("accountCancelPlan");if(cancel)cancel.hidden=!(billingReady&&hasSubscription);
      if(feedback)feedback.disabled=!billingReady;
      open.textContent="Mon compte · connecté";
      message("Connecté avec "+s.user.email+".");
@@ -179,12 +180,23 @@
    message(data.session?"Compte créé.":"Compte créé : vérifie ton e-mail pour confirmer l'inscription.");
    if(data.session)await refresh(data.session);
  });
+ // Un seul paiement en préparation à la fois : les boutons sont bloqués jusqu'à la redirection ou l'erreur.
+ let checkoutPending=false;
  const startCheckout=async plan=>{
    if(!session){message("Connecte-toi ou crée un compte ci-dessus pour choisir ton abonnement.");const email=document.getElementById("accountEmail");email?.scrollIntoView({block:"center"});email?.focus();return;}
    if(plan==="monthly_commit"&&!confirm("Engagement de 12 mois : 5,99 € par mois, soit 71,88 € au total. La résiliation n'est pas possible avant la fin. Continuer ?"))return;
-   try{message("Préparation du paiement sécurisé…");const data=await callWorker("/api/checkout",{plan});if(data.url)location.href=data.url;else message("Stripe n'a pas retourné de lien de paiement.");}
+   if(checkoutPending)return;
+   checkoutPending=true;
+   const buttons=[...document.querySelectorAll("[data-plan]")];
+   const previous=buttons.map(button=>button.disabled);
+   buttons.forEach(button=>{button.disabled=true;});
+   let redirecting=false;
+   try{message("Préparation du paiement sécurisé…");const data=await callWorker("/api/checkout",{plan});if(data.url){redirecting=true;location.href=data.url;}else message("Stripe n'a pas retourné de lien de paiement.");}
    catch(e){message(e.message);}
+   finally{if(!redirecting){checkoutPending=false;buttons.forEach((button,i)=>{button.disabled=previous[i];});}}
  };
+ // Retour arrière depuis Stripe (page restaurée du cache) : on rend la main à l'élève.
+ window.addEventListener?.("pageshow",event=>{if(event.persisted&&checkoutPending){checkoutPending=false;if(session)refresh(session);}});
  document.querySelectorAll("[data-plan]").forEach(button=>button.addEventListener("click",()=>startCheckout(button.dataset.plan)));
  document.getElementById("accountDelete")?.addEventListener("click",async()=>{
    if(!confirm("Supprimer définitivement ton compte, ta progression en ligne et tes données ? Cette action est irréversible."))return;
@@ -225,6 +237,10 @@
    }
    await refresh(null);
    if(wipe)message("Déconnecté. Les données MathEvo de cet appareil ont été effacées.");
+ });
+ // Résiliation : page de confirmation hébergée par Stripe.
+ document.getElementById("accountCancelPlan")?.addEventListener("click",async()=>{
+   try{message("Ouverture de la résiliation…");const data=await callWorker("/api/portal",{flow:"cancel"});if(data.url)location.href=data.url;}catch(e){message(e.message);}
  });
  document.getElementById("accountManagePlan")?.addEventListener("click",async()=>{
    try{const data=await callWorker("/api/portal");if(data.url)location.href=data.url;}catch(e){message(e.message);}
