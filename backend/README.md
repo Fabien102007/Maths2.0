@@ -31,7 +31,9 @@ Configurer les routes:
 
 La route `/api/checkout` refuse un nouvel achat si un abonnement `active`, `trialing`, `past_due`, `unpaid`, `incomplete` ou `paused` existe (HTTP 409). Le webhook relit toujours l'abonnement chez Stripe ; si cette lecture échoue, il répond en erreur et n'accorde rien. `ALLOWED_ORIGIN` (ou à défaut `APP_URL`) doit être défini, sinon le navigateur est bloqué par CORS. Déployer le Worker Cloudflare après toute modification de `backend/worker.js` : publier sur GitHub ne le déploie pas.
 
-Dans Stripe, créer un produit avec deux prix récurrents (mensuel et annuel), renseigner leurs deux identifiants `price_...` dans les variables Cloudflare ci-dessus, puis déclarer le webhook pour les événements `checkout.session.completed`, `customer.subscription.updated` et `customer.subscription.deleted`.
+Dans Stripe, créer un produit avec deux prix récurrents (mensuel et annuel), renseigner leurs deux identifiants `price_...` dans les variables Cloudflare ci-dessus, puis déclarer le webhook pour les événements `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused` et `customer.subscription.resumed`.
+
+Avec une clé Stripe de test, `/api/checkout` répond « L'abonnement n'est pas encore ouvert. » et personne n'obtient Premium, sauf si `ALLOW_TEST_MODE="true"`. **N'active jamais cette variable sur le Worker du site public** : les cartes de test sont connues de tous. Fais les essais sur un Worker et un projet Supabase séparés.
 
 ## 3. Synchronisation
 `progressSyncEnabled` doit rester à `false` tant que les points suivants ne sont pas validés : exécution de `schema.sql`, vérification des règles RLS avec deux comptes de test (aucun accès croisé en lecture ni en écriture), essai d'un conflit entre deux appareils. Le client n'écrase jamais une progression différente : il suspend la synchronisation et le signale. La résolution d'un conflit par l'utilisateur n'est pas encore proposée.

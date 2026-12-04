@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fr">
 <head>
-  <meta charset="utf-8">
+  <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0b1020">
   <meta name="description" content="MathEvo — apprendre, comprendre et maîtriser les mathématiques.">
@@ -15,6 +15,8 @@
   <script>window.MATHS4_AI_ENDPOINT="https://shiny-credit-68ac.freitasaguiarfabien.workers.dev/api/tutor";</script>
   <script>
 window.MathJax = {
+ // ui/safe : une formule (réponse de l'IA, sauvegarde importée) ne peut pas créer de lien « javascript: ».
+ loader: { load: ['ui/safe'] },
  svg: { fontCache: "local" },
  tex: { inlineMath: [['\\(','\\)'],['$','$']], displayMath: [['\\[','\\]'],['$$','$$']], processEscapes: true },
  options: { skipHtmlTags: ['script','noscript','style','textarea','pre','code'] }
@@ -23,14 +25,15 @@ window.MathJax = {
   <script>
 window.__mathJaxReady = new Promise(resolve => {
   const sources = [
-    "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js",
-    "https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.min.js"
+    ["https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js", "sha256-1CldwzdEg2k1wTmf7s5RWVd7NMXI/7nxxjJM2C4DqII="],
+    ["https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.min.js", "sha512-EtUjpk/hY3NXp8vfrPUJWhepp1ZbgSI10DKPzfd+3J/p2Wo89JRBvQIdk3Q83qAEhKOiFOsYfhqFnOEv23L+dA=="]
   ];
   let index = 0;
   const loadNext = () => {
     if (index >= sources.length) { console.error("MathJax indisponible sur les deux CDN."); resolve(null); return; }
     const script = document.createElement("script");
-    script.src = sources[index++];
+    [script.src, script.integrity] = sources[index++];
+    script.crossOrigin = "anonymous";
     script.onload = () => Promise.resolve(window.MathJax?.startup?.promise).then(() => resolve(window.MathJax)).catch(() => resolve(null));
     script.onerror = loadNext;
     document.head.appendChild(script);
@@ -233,7 +236,7 @@ window.__mathJaxReady = new Promise(resolve => {
       <label for="accountPassword">Mot de passe</label><input id="accountPassword" type="password" autocomplete="current-password" minlength="8" required placeholder="8 caractères minimum">
       <div class="account-actions"><button class="btn primary" type="submit" id="accountSignIn">Se connecter</button><button class="btn ghost" type="button" id="accountSignUp">Créer un compte</button></div>
     </form>
-    <div id="accountSignedIn" hidden><div class="account-profile-name"><label for="accountFirstName">Prénom affiché</label><input id="accountFirstName" type="text" maxlength="40" autocomplete="given-name" placeholder="Ton prénom"><button class="btn secondary" id="accountSaveName" type="button">Enregistrer mon prénom</button></div><p id="accountPlanStatus" class="account-plan-status">Offre gratuite</p><div class="account-actions"><button class="btn primary" id="accountUpgrade" type="button" disabled>Choisir le mensuel · 5,99 €/mois</button><button class="btn secondary" id="accountUpgradeAnnual" type="button" disabled>Choisir l'annuel · 49,99 €/an</button><button class="btn ghost" id="accountManagePlan" type="button" disabled>Abonnement indisponible</button><label class="account-wipe"><input type="checkbox" id="accountWipeOnSignOut"> Appareil partagé : effacer mes données de cet appareil en me déconnectant</label>
+    <div id="accountSignedIn" hidden><div class="account-profile-name"><label for="accountFirstName">Prénom affiché</label><input id="accountFirstName" type="text" maxlength="40" autocomplete="given-name" placeholder="Ton prénom"><button class="btn secondary" id="accountSaveName" type="button">Enregistrer mon prénom</button></div><p id="accountPlanStatus" class="account-plan-status">Offre gratuite</p><div class="account-actions"><button class="btn primary" id="accountUpgrade" type="button" disabled>Choisir le mensuel · 6,99 €/mois</button><button class="btn secondary" id="accountUpgradeAnnual" type="button" disabled>Choisir l'annuel · 59,99 €/an</button><button class="btn secondary" id="accountCancelPlan" type="button" hidden>Résilier mon abonnement</button><button class="btn ghost" id="accountManagePlan" type="button" disabled>Abonnement indisponible</button><label class="account-wipe"><input type="checkbox" id="accountWipeOnSignOut"> Appareil partagé : effacer mes données de cet appareil en me déconnectant</label>
       <button class="btn ghost" id="accountSignOut" type="button">Se déconnecter</button></div></div>
     <div class="subscription-preview">
       <div class="eyebrow">LES OFFRES MATHEVO</div>
@@ -245,12 +248,12 @@ window.__mathJaxReady = new Promise(resolve => {
           <span class="subscription-current">Inclus pour tous</span>
         </article>
         <article class="subscription-card premium">
-          <span class="subscription-kicker">OFFRE PREMIUM</span><h4>Premium</h4><div class="subscription-price">5,99 € <small>/ mois</small></div><div class="subscription-price">49,99 € <small>/ an</small></div>
+          <span class="subscription-kicker">OFFRE PREMIUM</span><h4>Premium</h4><div class="subscription-price">6,99 € <small>/ mois</small></div><div class="subscription-price">59,99 € <small>/ an</small></div>
           <ul><li>Tout le contenu gratuit</li><li>Exercices avancés avec corrections</li><li>MathEvo Proof : analyse ligne par ligne d’une démonstration (bêta)</li><li>Examens blancs et colles préparés avec l’IA (bêta)</li><li>Correction de sujets PDF et de copies photographiées par l’IA</li></ul><p class="subscription-note">Les fonctions IA dépendent de la disponibilité du service et peuvent se tromper.</p>
-          <div class="account-actions"><button class="btn primary" id="accountUpgradePreview" type="button" disabled>Choisir le mensuel · 5,99 €/mois</button><button class="btn secondary" id="accountUpgradePreviewAnnual" type="button" disabled>Choisir l'annuel · 49,99 €/an</button></div>
+          <div class="account-actions"><button class="btn primary" id="accountUpgradePreview" type="button" disabled>Choisir le mensuel · 6,99 €/mois</button><button class="btn secondary" id="accountUpgradePreviewAnnual" type="button" disabled>Choisir l'annuel · 59,99 €/an</button></div>
         </article>
       </div>
-      <p class="subscription-note">Deux formules au choix : 5,99 €/mois ou 49,99 €/an. Connecte-toi à ton compte pour accéder au paiement sécurisé.</p>
+      <p class="subscription-note">Deux formules au choix : 6,99 €/mois ou 59,99 €/an. Connecte-toi à ton compte pour accéder au paiement sécurisé.</p>
     </div>
     <div class="account-feedback">
       <div class="eyebrow">BÊTA TEST</div><b>Donner un retour sur MathEvo</b>
@@ -262,8 +265,8 @@ window.__mathJaxReady = new Promise(resolve => {
     <p class="account-footnote">La progression reste enregistrée sur cet appareil. La synchronisation entre appareils est encore en cours de validation.</p>
   </div>
 </div>
-  <script defer src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha256-W1eZ5vjGgGYyB6xbQu4U7tKkBvp69I9QwVTwwLFWaUY=" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha256-Qdi7c0qBLEG4dqVb60EP6Be185EO/6LAyuUZnv3R5HQ=" crossorigin="anonymous"></script>
   <script defer src="config.js?v=20261201-p2"></script>
   <script defer src="data.js?v=20261201-lot1"></script>
   <script defer src="curriculum.js?v=20261201-lot1"></script>
@@ -286,7 +289,7 @@ window.__mathJaxReady = new Promise(resolve => {
   <script defer src="videos.js?v=20261202-v1"></script>
   <script defer src="lab-loader.js?v=20261203-t1"></script>
   <script defer src="locales.js?v=20261204-t1"></script>
-  <script defer src="locales-extra.js?v=20261204-t2"></script>
+  <script defer src="locales-extra.js?v=20261205-sec2"></script>
   <script defer src="i18n.js?v=20261204-t1"></script>
   <script defer src="content-i18n/en.js?v=20261204-t1"></script>
   <script defer src="content-i18n/es.js?v=20261204-t1"></script>
@@ -294,8 +297,8 @@ window.__mathJaxReady = new Promise(resolve => {
   <script defer src="content-i18n/de.js?v=20261204-t1"></script>
   <script defer src="content-i18n/it.js?v=20261204-t1"></script>
   <script defer src="content-i18n.js?v=20261204-t1"></script>
-  <script defer src="app.js?v=20261204-t1"></script>
-  <script defer src="account.js?v=20261204-t2"></script>
+  <script defer src="app.js?v=20261205-sec2"></script>
+  <script defer src="account.js?v=20261205-pay3"></script>
   <script defer src="settings.js?v=20261204-t1"></script>
 
 <div class="theme-modal-backdrop" id="themeModal" hidden>

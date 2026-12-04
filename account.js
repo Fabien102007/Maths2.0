@@ -112,11 +112,12 @@
      }
      // Le Worker vérifie lui-même les abonnements déjà actifs lors du checkout. Une panne ponctuelle de lecture du statut ne doit pas bloquer le bouton d'achat.
      upgradeButtons.forEach(button=>{button.disabled=!billingReady||premiumActive||paymentIssue;});
-     const monthly=document.getElementById("accountUpgrade");if(monthly)monthly.textContent=premiumActive?"Abonnement Premium actif":"Choisir le mensuel · 5,99 €/mois";
-     const annual=document.getElementById("accountUpgradeAnnual");if(annual)annual.textContent=premiumActive?"Abonnement Premium actif":"Choisir l'annuel · 49,99 €/an";
-     const previewMonthly=document.getElementById("accountUpgradePreview");if(previewMonthly)previewMonthly.textContent=premiumActive?"Abonnement Premium actif":"Choisir le mensuel · 5,99 €/mois";
-     const previewAnnual=document.getElementById("accountUpgradePreviewAnnual");if(previewAnnual)previewAnnual.textContent=premiumActive?"Abonnement Premium actif":"Choisir l'annuel · 49,99 €/an";
+     const monthly=document.getElementById("accountUpgrade");if(monthly)monthly.textContent=premiumActive?"Abonnement Premium actif":"Choisir le mensuel · 6,99 €/mois";
+     const annual=document.getElementById("accountUpgradeAnnual");if(annual)annual.textContent=premiumActive?"Abonnement Premium actif":"Choisir l'annuel · 59,99 €/an";
+     const previewMonthly=document.getElementById("accountUpgradePreview");if(previewMonthly)previewMonthly.textContent=premiumActive?"Abonnement Premium actif":"Choisir le mensuel · 6,99 €/mois";
+     const previewAnnual=document.getElementById("accountUpgradePreviewAnnual");if(previewAnnual)previewAnnual.textContent=premiumActive?"Abonnement Premium actif":"Choisir l'annuel · 59,99 €/an";
      if(manage){manage.disabled=!billingReady||!(hasSubscription||subscription?.manageable);manage.textContent=hasSubscription||subscription?.manageable?"Gérer mon abonnement":"Aucun abonnement actif";}
+     const cancel=document.getElementById("accountCancelPlan");if(cancel)cancel.hidden=!(billingReady&&hasSubscription);
      if(feedback)feedback.disabled=!billingReady;
      open.textContent="Mon compte · connecté";
      message("Connecté avec "+s.user.email+".");
@@ -129,7 +130,7 @@
      if(form)form.hidden=false;
      if(signed)signed.hidden=true;
      open.textContent="Mon compte";
-     ["accountUpgradePreview","accountUpgradePreviewAnnual"].forEach(id=>{const button=document.getElementById(id);if(button){button.disabled=!ready();button.textContent=id.endsWith("Annual")?"Choisir l'annuel · 49,99 €/an":"Choisir le mensuel · 5,99 €/mois";}});
+     ["accountUpgradePreview","accountUpgradePreviewAnnual"].forEach(id=>{const button=document.getElementById(id);if(button){button.disabled=!ready();button.textContent=id.endsWith("Annual")?"Choisir l'annuel · 59,99 €/an":"Choisir le mensuel · 6,99 €/mois";}});
      message(ready()?"Connecte-toi pour retrouver ton compte.":"La création de compte n'est pas disponible pour le moment. Le mode invité reste accessible.");
    }
  };
@@ -183,11 +184,22 @@
    message(data.session?"Compte créé.":"Compte créé : vérifie ton e-mail pour confirmer l'inscription.");
    if(data.session)await refresh(data.session);
  });
+ // Un seul paiement en préparation à la fois : les boutons sont bloqués jusqu'à la redirection ou l'erreur.
+ let checkoutPending=false;
  const startCheckout=async plan=>{
    if(!session){message("Connecte-toi ou crée un compte ci-dessus pour choisir ton abonnement.");const email=document.getElementById("accountEmail");email?.scrollIntoView({block:"center"});email?.focus();return;}
-   try{message("Préparation du paiement sécurisé…");const data=await callWorker("/api/checkout",{plan});if(data.url)location.href=data.url;else message("Stripe n'a pas retourné de lien de paiement.");}
+   if(checkoutPending)return;
+   checkoutPending=true;
+   const buttons=["accountUpgrade","accountUpgradeAnnual","accountUpgradePreview","accountUpgradePreviewAnnual"].map(id=>document.getElementById(id)).filter(Boolean);
+   const previous=buttons.map(button=>button.disabled);
+   buttons.forEach(button=>{button.disabled=true;});
+   let redirecting=false;
+   try{message("Préparation du paiement sécurisé…");const data=await callWorker("/api/checkout",{plan});if(data.url){redirecting=true;location.href=data.url;}else message("Stripe n'a pas retourné de lien de paiement.");}
    catch(e){message(e.message);}
+   finally{if(!redirecting){checkoutPending=false;buttons.forEach((button,i)=>{button.disabled=previous[i];});}}
  };
+ // Retour arrière depuis Stripe (page restaurée du cache) : on rend la main à l'élève.
+ window.addEventListener?.("pageshow",event=>{if(event.persisted&&checkoutPending){checkoutPending=false;if(session)refresh(session);}});
  document.getElementById("accountUpgrade")?.addEventListener("click",()=>startCheckout("monthly"));
  document.getElementById("accountUpgradeAnnual")?.addEventListener("click",()=>startCheckout("annual"));
  document.getElementById("accountUpgradePreview")?.addEventListener("click",()=>startCheckout("monthly"));
@@ -222,6 +234,10 @@
    }
    await refresh(null);
    if(wipe)message("Déconnecté. Les données MathEvo de cet appareil ont été effacées.");
+ });
+ // Résiliation : page de confirmation hébergée par Stripe.
+ document.getElementById("accountCancelPlan")?.addEventListener("click",async()=>{
+   try{message("Ouverture de la résiliation…");const data=await callWorker("/api/portal",{flow:"cancel"});if(data.url)location.href=data.url;}catch(e){message(e.message);}
  });
  document.getElementById("accountManagePlan")?.addEventListener("click",async()=>{
    try{const data=await callWorker("/api/portal");if(data.url)location.href=data.url;}catch(e){message(e.message);}

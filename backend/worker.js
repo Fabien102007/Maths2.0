@@ -42,9 +42,27 @@ async function db(env,path,options={}){
  const r=await fetch(env.SUPABASE_URL+"/rest/v1/"+path,{...options,headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,Authorization:"Bearer "+env.SUPABASE_SERVICE_ROLE_KEY,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=representation",...(options.headers||{})}});
  const t=await r.text();if(!r.ok)throw new Error("Erreur base de données: "+t);return t?JSON.parse(t):null;
 }
-async function stripe(env,path,body){
- const r=await fetch("https://api.stripe.com/v1/"+path,{method:"POST",headers:{Authorization:"Bearer "+env.STRIPE_SECRET_KEY,"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams(body)});
+// idempotencyKey : deux requêtes identiques et simultanées (double clic, deux onglets) reçoivent le même objet Stripe.
+async function stripe(env,path,body,idempotencyKey){
+ const headers={Authorization:"Bearer "+env.STRIPE_SECRET_KEY,"Content-Type":"application/x-www-form-urlencoded"};
+ if(idempotencyKey)headers["Idempotency-Key"]=idempotencyKey;
+ const r=await fetch("https://api.stripe.com/v1/"+path,{method:"POST",headers,body:new URLSearchParams(body)});
  const data=await r.json();if(!r.ok)throw new Error("Erreur Stripe : "+(data.error?.message||r.status));return data;
+}
+async function stripeList(env,path,query){
+ const r=await fetch("https://api.stripe.com/v1/"+path+"?"+new URLSearchParams(query),{headers:{Authorization:"Bearer "+env.STRIPE_SECRET_KEY}});
+ const data=await r.json().catch(()=>null);
+ if(!r.ok||!Array.isArray(data?.data))throw new Error("Lecture Stripe impossible ("+path+", HTTP "+r.status+").");
+ return data.data;
+}
+// Un client créé en mode test n'existe pas en mode réel (et inversement). Seule une absence certaine
+// renvoie false : toute autre erreur interrompt l'achat.
+async function customerExists(env,id){
+ const r=await fetch("https://api.stripe.com/v1/customers/"+encodeURIComponent(id),{headers:{Authorization:"Bearer "+env.STRIPE_SECRET_KEY}});
+ const data=await r.json().catch(()=>null);
+ if(r.ok&&data)return !data.deleted;
+ if(r.status===404&&data?.error?.code==="resource_missing")return false;
+ throw new Error("Lecture du client Stripe impossible (HTTP "+r.status+").");
 }
 // L'état de référence est toujours relu chez Stripe : l'ordre ou la répétition des webhooks est alors sans effet.
 async function readSubscription(env,id){
@@ -58,8 +76,10 @@ async function syncSubscription(env,userId,subscriptionId,customerId){
  // L'abonnement doit appartenir à cet utilisateur : celui qu'indique Stripe fait foi.
  if(sub.metadata?.supabase_user_id&&sub.metadata.supabase_user_id!==userId)return;
  const stored=(await db(env,"user_subscriptions?select=stripe_subscription_id,status&user_id=eq."+encodeURIComponent(userId)))?.[0];
- // Un ancien abonnement terminé ne doit pas remplacer un abonnement actif plus récent.
- if(stored&&stored.stripe_subscription_id!==subscriptionId&&ACTIVE_STATUSES.includes(stored.status)&&!ACTIVE_STATUSES.includes(sub.status))return;
+ // Un ancien abonnement ne doit pas remplacer un plus récent : ni un actif par un inactif,
+ // ni un abonnement encore ouvert (impayé, en pause…) par un terminé, ce qui rouvrirait l'achat.
+ const replaces=list=>list.includes(stored.status)&&!list.includes(sub.status);
+ if(stored&&stored.stripe_subscription_id!==subscriptionId&&(replaces(ACTIVE_STATUSES)||replaces(OPEN_STATUSES)))return;
  const end=sub.current_period_end||sub.items?.data?.[0]?.current_period_end;
  await db(env,"user_subscriptions?on_conflict=user_id",{method:"POST",body:JSON.stringify({user_id:userId,stripe_customer_id:customerId||sub.customer,stripe_subscription_id:subscriptionId,status:sub.status,price_id:sub.items?.data?.[0]?.price?.id||null,current_period_end:end?new Date(end*1000).toISOString():null,updated_at:new Date().toISOString()})});
 }
@@ -102,13 +122,24 @@ export default {
     const priceId=plan==="annual"?env.STRIPE_PRICE_ANNUAL:env.STRIPE_PRICE_MONTHLY;
     if(!priceId)throw new PublicError("Cette formule n'est pas encore disponible.",503);
     const rows=await db(env,"user_subscriptions?select=stripe_customer_id,status&user_id=eq."+encodeURIComponent(user.id));
-    const existing=rows?.[0];
-    if(existing&&OPEN_STATUSES.includes(existing.status)){
-      return json({error:"Un abonnement existe déjà sur ce compte. Utilise « Gérer mon abonnement » pour le modifier ou régler un paiement."},409,env);
-    }
+    let existing=rows?.[0],stale="";
+    // Ligne héritée de l'autre mode Stripe : elle ne doit pas bloquer l'achat.
+    if(existing?.stripe_customer_id&&!await customerExists(env,existing.stripe_customer_id)){stale="-"+existing.stripe_customer_id;existing=null;}
+    const alreadyOpen=()=>json({error:"Un abonnement existe déjà sur ce compte. Utilise « Gérer mon abonnement » pour le modifier ou régler un paiement."},409,env);
+    if(existing&&OPEN_STATUSES.includes(existing.status))return alreadyOpen();
     let customer=existing?.stripe_customer_id;
-    if(!customer){const c=await stripe(env,"customers",{email:user.email,"metadata[supabase_user_id]":user.id});customer=c.id;}
-    const s=await stripe(env,"checkout/sessions",{mode:"subscription",customer, "line_items[0][price]":priceId,"line_items[0][quantity]":"1",success_url:withQuery(env.APP_URL,"payment","success"),cancel_url:withQuery(env.APP_URL,"payment","cancelled"),client_reference_id:user.id,"metadata[supabase_user_id]":user.id,"subscription_data[metadata][supabase_user_id]":user.id});
+    if(!customer){const c=await stripe(env,"customers",{email:user.email,"metadata[supabase_user_id]":user.id},"mathevo-customer-"+user.id+stale);customer=c.id;}
+    // La base n'est écrite qu'à l'arrivée du webhook : Stripe fait foi pour un paiement qui vient d'avoir lieu.
+    const subscriptions=await stripeList(env,"subscriptions",{customer,status:"all",limit:"20"});
+    if(subscriptions.some(sub=>OPEN_STATUSES.includes(sub.status)))return alreadyOpen();
+    // Une seule page de paiement ouverte : la même formule est réutilisée, une autre est expirée.
+    const openSessions=await stripeList(env,"checkout/sessions",{customer,status:"open",limit:"20"});
+    const reusable=openSessions.find(session=>session.metadata?.plan===plan&&session.url);
+    if(reusable)return json({url:reusable.url},200,env);
+    for(const session of openSessions)await stripe(env,"checkout/sessions/"+encodeURIComponent(session.id)+"/expire",{});
+    // La clé change après une expiration : sinon, revenir à une formule rendrait la page expirée.
+    const key="mathevo-checkout-"+user.id+"-"+plan+"-"+Math.floor(Date.now()/600000)+(openSessions[0]?"-"+openSessions[0].id:"");
+    const s=await stripe(env,"checkout/sessions",{mode:"subscription",customer, "line_items[0][price]":priceId,"line_items[0][quantity]":"1",success_url:withQuery(env.APP_URL,"payment","success"),cancel_url:withQuery(env.APP_URL,"payment","cancelled"),client_reference_id:user.id,"metadata[supabase_user_id]":user.id,"metadata[plan]":plan,"subscription_data[metadata][supabase_user_id]":user.id},key);
     return json({url:s.url},200,env);
    }
    if(url.pathname==="/api/subscription"&&request.method==="POST"){
@@ -122,10 +153,17 @@ export default {
    }
    if(url.pathname==="/api/portal"&&request.method==="POST"){
     const user=await userFromRequest(request,env);
-    const rows=await db(env,"user_subscriptions?select=stripe_customer_id&user_id=eq."+encodeURIComponent(user.id));
+    const rows=await db(env,"user_subscriptions?select=stripe_customer_id,stripe_subscription_id&user_id=eq."+encodeURIComponent(user.id));
     const customer=rows?.[0]?.stripe_customer_id;
-    if(!customer)throw new PublicError("Aucun abonnement Stripe associé à ce compte.",404);
-    const p=await stripe(env,"billing_portal/sessions",{customer,return_url:env.APP_URL});
+    if(!customer||!await customerExists(env,customer))throw new PublicError("Aucun abonnement Stripe associé à ce compte.",404);
+    const base={customer,return_url:env.APP_URL},subscriptionId=rows[0].stripe_subscription_id;
+    const wantsCancel=(await request.json().catch(()=>null))?.flow==="cancel"&&!!subscriptionId;
+    let p;
+    // Abonnement lu côté serveur : le navigateur ne choisit jamais lequel résilier.
+    if(wantsCancel)p=await stripe(env,"billing_portal/sessions",{...base,"flow_data[type]":"subscription_cancel","flow_data[subscription_cancel][subscription]":subscriptionId})
+      // Déjà résilié en fin de période, par exemple : on ouvre alors le portail normal.
+      .catch(error=>{console.error(error);return null;});
+    p=p||await stripe(env,"billing_portal/sessions",base);
     return json({url:p.url},200,env);
    }
    if(url.pathname==="/api/feedback"&&request.method==="POST"){
