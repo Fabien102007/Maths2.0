@@ -29,7 +29,7 @@ async function run({ local, cloud, meta, changedDuringWrite = false }) {
     console, setTimeout, clearTimeout, URLSearchParams, location: { search: "", hash: "" },
     CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
     localStorage: { getItem: k => data.has(k) ? data.get(k) : null, setItem: (k, v) => data.set(k, String(v)), removeItem: k => data.delete(k) },
-    document: { getElementById: id => elements[id] || null, addEventListener() {}, dispatchEvent: e => events.push(e.type) },
+    document: { getElementById: id => elements[id] || null, querySelectorAll: () => [], addEventListener() {}, dispatchEvent: e => events.push(e.type) },
     fetch: async () => new Response("{}", { status: 200 }),
     window: {
       MATHS2_CONFIG: { accountsEnabled: true, progressSyncEnabled: true, supabaseUrl: "https://sb.test", supabaseAnonKey: "publique", workerUrl: "" },

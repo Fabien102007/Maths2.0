@@ -33,5 +33,9 @@
   ],
   "id": "./app.html",
   "description": "Cours structurés, exercices corrigés, révisions et visualisations mathématiques interactives.",
-  "scope": "./"
+  "scope": "./",
+  "lang": "fr",
+  "categories": [
+    "education"
+  ]
 }

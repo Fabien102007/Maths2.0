@@ -127,14 +127,14 @@ test("webhook : une signature fausse est rejetée", async () => {
 
 test("achat : refusé pour tout abonnement déjà ouvert", async () => {
   for (const status of ["active", "trialing", "past_due", "unpaid", "incomplete", "paused"]) {
-    const out = await call(post("/api/checkout", { plan: "monthly" }), { row: { status, stripe_customer_id: "cus_1" } });
+    const out = await call(post("/api/checkout", { plan: "annual_commit" }), { row: { status, stripe_customer_id: "cus_1" } });
     assert.equal(out.status, 409, status);
     assert.ok(!out.outgoing.some(c => c.url.includes("checkout/sessions")), status);
   }
 });
 
 test("achat : possible après résiliation, avec une adresse de retour valide", async () => {
-  const out = await call(post("/api/checkout", { plan: "annual" }), { row: { status: "canceled", stripe_customer_id: "cus_1" } });
+  const out = await call(post("/api/checkout", { plan: "annual_commit" }), { row: { status: "canceled", stripe_customer_id: "cus_1" } });
   assert.equal(out.status, 200);
   const sent = new URLSearchParams(out.outgoing.find(c => c.url.includes("checkout/sessions")).body);
   assert.equal(sent.get("success_url"), env.APP_URL + "?payment=success");

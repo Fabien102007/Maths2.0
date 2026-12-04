@@ -146,4 +146,39 @@ adv-poly-multiplicite | Polynomials — Advanced · Multiplicity of a root | For
 adv-systeme-parametre | Linear systems — Advanced · Discussion according to a parameter | Discuss according to $m\in\mathbb R$: $\begin{cases}mx+y+z=1\\x+my+z=1\\x+y+mz=1\end{cases}$.
 adv-proba-bayes | Probability — Advanced · Two positive tests | A disease affects 1% of a population. A test is positive for 99% of sick people and 5% of healthy people. Compute the probability of being sick after one positive test, then after two positive tests, the two results being assumed conditionally independent given the person's state.
 adv-edo-second-membre | Differential equations — Advanced · Non-homogeneous equation | Solve $y'-2y=e^x$ on $\mathbb R$ with $y(0)=0$.
+x-basis-4 |  | In the basis $B=\big((1,2),(3,1)\big)$ of $\mathbb R^2$, find the coordinates of $v=(7,4)$.
+x-basis-5 |  | Give a basis and the dimension of $H=\{(x,y,z)\in\mathbb R^3\mid x+2y-z=0\}$.
+x-basis-6 |  | Show that $\big(1,\,X-1,\,(X-1)^2\big)$ is a basis of $\mathbb R_2[X]$ and give the coordinates of $X^2$.
+x-term-sequences-4 |  | $(u_n)$ is arithmetic with $u_0=3$ and common difference $4$. Compute $u_{10}$ and then $u_0+u_1+\dots+u_{10}$.
+x-term-sequences-5 |  | $(u_n)$ is geometric with $u_0=2$ and common ratio $3$. Compute $S=u_0+u_1+\dots+u_5$.
+x-term-sequences-6 |  | Find the limit of $u_n=\dfrac{3n^2+1}{n^2+n}$ for $n\geq1$.
+x-term-functions-4 |  | Differentiate $f(x)=(2x+1)e^{x}$ on $\mathbb R$.
+x-term-functions-5 |  | Study the variations of $f(x)=xe^{-x}$ and give its maximum.
+x-term-functions-6 |  | Solve $\ln x+\ln(x-2)=\ln 3$.
+x-term-probability-4 |  | An urn contains $3$ red balls and $2$ black balls. Two balls are drawn with replacement. What is the probability of getting two red balls?
+x-term-probability-5 |  | $X$ follows the binomial distribution $\mathcal B(4,\,1/2)$. Compute $P(X\geq1)$.
+x-term-probability-6 |  | A fair die is rolled. You win $6$ € if you get $6$, otherwise you lose $1$ €. Compute the expected gain.
+x-term-complex-4 |  | Let $z=3+2i$. Compute $z\,\overline z$.
+x-term-complex-5 |  | Solve in $\mathbb C$: $z^2+2z+5=0$.
+x-term-complex-6 |  | Write $\dfrac{1+2i}{1-i}$ in algebraic form.
+x-term-vectors-4 |  | With $A(1,0,2)$ and $B(3,1,5)$, compute $\overrightarrow{AB}$ and then the distance $AB$.
+x-term-vectors-5 |  | The line $d$ passes through $A(1,2,-1)$ with direction vector $u(2,0,3)$. Does the point $M(5,2,5)$ lie on $d$?
+x-term-vectors-6 |  | Find the intersection of the line $x=t,\ y=1+t,\ z=2-t$ with the plane $x+y+z=6$.
+x-term-equations-4 |  | Solve $x^2-4x-12=0$.
+x-term-equations-5 |  | Solve $x^4-5x^2+4=0$.
+x-term-equations-6 |  | Solve $2x^2+3x-2>0$.
+x-complex-5 |  | Compute the modulus of $\dfrac{3+4i}{5i}$.
+x-complex-6 |  | Write $z=-2+2i$ in exponential form.
+x-polynomials-5 |  | Carry out the Euclidean division of $X^3+2X-1$ by $X-1$.
+x-polynomials-6 |  | Factorise $P(X)=X^3-7X+6$.
+x-linear-systems-5 |  | Solve $\begin{cases}3x+2y=12\\x-y=-1\end{cases}$.
+x-linear-systems-6 |  | Solve $\begin{cases}x+y+z=6\\2x-y+z=3\\x+2y-z=2\end{cases}$.
+x-probability-5 |  | $P(A)=0.5$, $P(B)=0.4$ and $P(A\cap B)=0.2$. Compute $P(A\cup B)$. Are $A$ and $B$ independent?
+x-probability-6 |  | A fair coin is tossed three times. What is the probability of getting exactly two heads?
+x-differential-equations-5 |  | Solve $y'+2y=0$ with $y(0)=3$.
+x-differential-equations-6 |  | Solve $y'=2y+4$ with $y(0)=1$.
+x-eigenvalues-6 |  | Give the eigenvalues and eigenvectors of $A=\begin{pmatrix}4&0\\0&-1\end{pmatrix}$.
+x-eigenvalues-7 |  | Is the vector $v=(1,1)$ an eigenvector of $A=\begin{pmatrix}2&1\\1&2\end{pmatrix}$?
+x-integrals-8 |  | Compute $\displaystyle\int_1^{e}\frac{dx}{x}$.
+x-integrals-9 |  | Compute $\displaystyle\int_0^{\pi/2}\cos x\,\sin x\,dx$.
 `;

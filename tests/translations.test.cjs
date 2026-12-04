@@ -12,7 +12,7 @@ context.window = context;
 context.self = context;
 vm.createContext(context);
 const load = file => vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
-["data.js", "curriculum.js", "course-revisions.js", "exercise-revisions.js", "locales.js", "locales-extra.js"].forEach(load);
+["data.js", "curriculum.js", "course-revisions.js", "exercise-revisions.js", "content-extra.js", "locales.js", "locales-extra.js"].forEach(load);
 const LANGUAGES = ["en", "es", "pt", "de", "it"];
 LANGUAGES.forEach(l => load("content-i18n/" + l + ".js"));
 const exercises = Object.values(context.EXERCISES);
@@ -21,6 +21,7 @@ const exercises = Object.values(context.EXERCISES);
 const formulas = text => (text.match(/\\\([\s\S]*?\\\)|\$[^$]*\$/g) || []).map(f => f
   .replace(/\\operatorname\{(?:Vect|Span|Gen)\}/g, "SPAN")
   .replace(/\\operatorname\{(?:rg|rank|car)\}/g, "RANK")
+  .replace(/\{,\}/g, ",")
   .replace(/(\d)\.(\d)/g, "$1,$2")
   .replace(/\s+/g, "")).sort();
 

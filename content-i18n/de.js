@@ -146,4 +146,39 @@ adv-poly-multiplicite | Polynome — Fortgeschritten · Vielfachheit einer Nulls
 adv-systeme-parametre | Lineare Gleichungssysteme — Fortgeschritten · Fallunterscheidung nach einem Parameter | Diskutiere in Abhängigkeit von $m\in\mathbb R$: $\begin{cases}mx+y+z=1\\x+my+z=1\\x+y+mz=1\end{cases}$.
 adv-proba-bayes | Wahrscheinlichkeit — Fortgeschritten · Zwei positive Tests | Eine Krankheit betrifft 1 % einer Bevölkerung. Ein Test ist bei 99 % der Kranken und bei 5 % der Gesunden positiv. Berechne die Wahrscheinlichkeit, nach einem positiven Test krank zu sein, und dann nach zwei positiven Tests, wobei beide Ergebnisse bedingt unabhängig vom Zustand der Person angenommen werden.
 adv-edo-second-membre | Differentialgleichungen — Fortgeschritten · Inhomogene Gleichung | Löse $y'-2y=e^x$ auf $\mathbb R$ mit $y(0)=0$.
+x-basis-4 |  | Bestimme in der Basis $B=\big((1,2),(3,1)\big)$ von $\mathbb R^2$ die Koordinaten von $v=(7,4)$.
+x-basis-5 |  | Gib eine Basis und die Dimension von $H=\{(x,y,z)\in\mathbb R^3\mid x+2y-z=0\}$ an.
+x-basis-6 |  | Zeige, dass $\big(1,\,X-1,\,(X-1)^2\big)$ eine Basis von $\mathbb R_2[X]$ ist, und gib die Koordinaten von $X^2$ an.
+x-term-sequences-4 |  | $(u_n)$ ist arithmetisch mit $u_0=3$ und Differenz $4$. Berechne $u_{10}$ und dann $u_0+u_1+\dots+u_{10}$.
+x-term-sequences-5 |  | $(u_n)$ ist geometrisch mit $u_0=2$ und Quotient $3$. Berechne $S=u_0+u_1+\dots+u_5$.
+x-term-sequences-6 |  | Bestimme den Grenzwert von $u_n=\dfrac{3n^2+1}{n^2+n}$ für $n\geq1$.
+x-term-functions-4 |  | Leite $f(x)=(2x+1)e^{x}$ auf $\mathbb R$ ab.
+x-term-functions-5 |  | Untersuche das Monotonieverhalten von $f(x)=xe^{-x}$ und gib das Maximum an.
+x-term-functions-6 |  | Löse $\ln x+\ln(x-2)=\ln 3$.
+x-term-probability-4 |  | Eine Urne enthält $3$ rote und $2$ schwarze Kugeln. Es wird zweimal mit Zurücklegen gezogen. Wie groß ist die Wahrscheinlichkeit für zwei rote?
+x-term-probability-5 |  | $X$ ist binomialverteilt nach $\mathcal B(4,\,1/2)$. Berechne $P(X\geq1)$.
+x-term-probability-6 |  | Ein fairer Würfel wird geworfen. Bei $6$ gewinnt man $6$ €, sonst verliert man $1$ €. Berechne den Erwartungswert des Gewinns.
+x-term-complex-4 |  | Sei $z=3+2i$. Berechne $z\,\overline z$.
+x-term-complex-5 |  | Löse in $\mathbb C$: $z^2+2z+5=0$.
+x-term-complex-6 |  | Schreibe $\dfrac{1+2i}{1-i}$ in algebraischer Form.
+x-term-vectors-4 |  | Berechne zu $A(1,0,2)$ und $B(3,1,5)$ den Vektor $\overrightarrow{AB}$ und dann den Abstand $AB$.
+x-term-vectors-5 |  | Die Gerade $d$ geht durch $A(1,2,-1)$ mit Richtungsvektor $u(2,0,3)$. Liegt der Punkt $M(5,2,5)$ auf $d$?
+x-term-vectors-6 |  | Bestimme den Schnitt der Geraden $x=t,\ y=1+t,\ z=2-t$ mit der Ebene $x+y+z=6$.
+x-term-equations-4 |  | Löse $x^2-4x-12=0$.
+x-term-equations-5 |  | Löse $x^4-5x^2+4=0$.
+x-term-equations-6 |  | Löse $2x^2+3x-2>0$.
+x-complex-5 |  | Berechne den Betrag von $\dfrac{3+4i}{5i}$.
+x-complex-6 |  | Schreibe $z=-2+2i$ in Exponentialform.
+x-polynomials-5 |  | Führe die Polynomdivision von $X^3+2X-1$ durch $X-1$ aus.
+x-polynomials-6 |  | Faktorisiere $P(X)=X^3-7X+6$.
+x-linear-systems-5 |  | Löse $\begin{cases}3x+2y=12\\x-y=-1\end{cases}$.
+x-linear-systems-6 |  | Löse $\begin{cases}x+y+z=6\\2x-y+z=3\\x+2y-z=2\end{cases}$.
+x-probability-5 |  | $P(A)=0{,}5$, $P(B)=0{,}4$ und $P(A\cap B)=0{,}2$. Berechne $P(A\cup B)$. Sind $A$ und $B$ unabhängig?
+x-probability-6 |  | Eine faire Münze wird dreimal geworfen. Wie groß ist die Wahrscheinlichkeit für genau zweimal Kopf?
+x-differential-equations-5 |  | Löse $y'+2y=0$ mit $y(0)=3$.
+x-differential-equations-6 |  | Löse $y'=2y+4$ mit $y(0)=1$.
+x-eigenvalues-6 |  | Gib die Eigenwerte und Eigenvektoren von $A=\begin{pmatrix}4&0\\0&-1\end{pmatrix}$ an.
+x-eigenvalues-7 |  | Ist der Vektor $v=(1,1)$ ein Eigenvektor von $A=\begin{pmatrix}2&1\\1&2\end{pmatrix}$?
+x-integrals-8 |  | Berechne $\displaystyle\int_1^{e}\frac{dx}{x}$.
+x-integrals-9 |  | Berechne $\displaystyle\int_0^{\pi/2}\cos x\,\sin x\,dx$.
 `;

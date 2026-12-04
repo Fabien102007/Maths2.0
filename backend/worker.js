@@ -1,7 +1,9 @@
 /* Mathevo Cloudflare Worker — auth-protected Stripe + feedback API.
    Secrets/configuration à définir dans les variables d'environnement Cloudflare:
    SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,
-   STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY, STRIPE_PRICE_ANNUAL, STRIPE_WEBHOOK_SECRET,
+   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
+   STRIPE_PRICE_MONTHLY (5,99 €, engagement 12 mois), STRIPE_PRICE_MONTHLY_FLEX (6,99 €, sans engagement),
+   STRIPE_PRICE_ANNUAL (49,99 €/an, reconduit), STRIPE_PRICE_ANNUAL_FLEX (59,99 €, un an sans reconduction),
    TUTOR_INTERNAL_SECRET, APP_URL, ALLOWED_ORIGIN.
    ALLOW_TEST_MODE="true" uniquement pendant les essais : sans elle, une clé Stripe de test n'accorde rien.
 */
@@ -15,7 +17,10 @@ const sameText=(a,b)=>{if(a.length!==b.length)return false;let d=0;for(let i=0;i
 const GRACE_MS=3*86400000;
 // Les cartes de test sont publiques : en mode test, personne n'obtient Premium sauf autorisation explicite.
 const testBlocked=env=>/^(sk|rk)_test_/.test(env.STRIPE_SECRET_KEY||"")&&env.ALLOW_TEST_MODE!=="true";
-const knownPrices=env=>[env.STRIPE_PRICE_MONTHLY,env.STRIPE_PRICE_ANNUAL].filter(Boolean);
+// Formule choisie dans l'application → variable contenant son tarif Stripe.
+const PLANS={monthly_flex:"STRIPE_PRICE_MONTHLY_FLEX",monthly_commit:"STRIPE_PRICE_MONTHLY",annual_flex:"STRIPE_PRICE_ANNUAL_FLEX",annual_commit:"STRIPE_PRICE_ANNUAL"};
+const COMMITMENT_MONTHS=12;
+const knownPrices=env=>Object.values(PLANS).map(name=>env[name]).filter(Boolean);
 // Premium = statut actif ET un de nos deux tarifs ET échéance non dépassée. En cas de doute : refus.
 const entitled=(env,row)=>{
  if(testBlocked(env)||!row||!ACTIVE_STATUSES.includes(row.status))return false;
@@ -53,10 +58,32 @@ async function readSubscription(env,id){
  if(!r.ok||!data||typeof data.status!=="string")throw new Error("Lecture de l'abonnement impossible (HTTP "+r.status+").");
  return data;
 }
-async function syncSubscription(env,userId,subscriptionId,customerId){
+// Portail Stripe sans bouton de résiliation, pour la durée de l'engagement. Créé une seule fois.
+async function committedPortal(env){
+ const r=await fetch("https://api.stripe.com/v1/billing_portal/configurations?limit=100&active=true",{headers:{Authorization:"Bearer "+env.STRIPE_SECRET_KEY}});
+ const list=await r.json().catch(()=>null);
+ if(!r.ok||!Array.isArray(list?.data))throw new Error("Lecture des portails Stripe impossible (HTTP "+r.status+").");
+ const found=list.data.find(c=>c.metadata?.mathevo==="committed");
+ if(found)return found.id;
+ const created=await stripe(env,"billing_portal/configurations",{"features[payment_method_update][enabled]":"true","features[invoice_history][enabled]":"true","features[subscription_cancel][enabled]":"false","metadata[mathevo]":"committed"});
+ return created.id;
+}
+// Vrai tant que les douze premiers mois d'un abonnement avec engagement ne sont pas écoulés.
+function underCommitment(env,sub){
+ if(!env.STRIPE_PRICE_MONTHLY||sub.items?.data?.[0]?.price?.id!==env.STRIPE_PRICE_MONTHLY)return false;
+ const start=Number(sub.start_date||sub.created);
+ if(!start)return true;
+ const end=new Date(start*1000);end.setUTCMonth(end.getUTCMonth()+COMMITMENT_MONTHS);
+ return Date.now()<end.getTime();
+}
+async function syncSubscription(env,userId,subscriptionId,customerId,isNew){
  const sub=await readSubscription(env,subscriptionId);
  // L'abonnement doit appartenir à cet utilisateur : celui qu'indique Stripe fait foi.
  if(sub.metadata?.supabase_user_id&&sub.metadata.supabase_user_id!==userId)return;
+ // Formule annuelle sans reconduction : elle s'arrête d'elle-même à la fin de l'année payée.
+ if(isNew&&env.STRIPE_PRICE_ANNUAL_FLEX&&sub.items?.data?.[0]?.price?.id===env.STRIPE_PRICE_ANNUAL_FLEX&&!sub.cancel_at_period_end&&ACTIVE_STATUSES.includes(sub.status)){
+  await stripe(env,"subscriptions/"+encodeURIComponent(subscriptionId),{cancel_at_period_end:"true"});
+ }
  const stored=(await db(env,"user_subscriptions?select=stripe_subscription_id,status&user_id=eq."+encodeURIComponent(userId)))?.[0];
  // Un ancien abonnement terminé ne doit pas remplacer un abonnement actif plus récent.
  if(stored&&stored.stripe_subscription_id!==subscriptionId&&ACTIVE_STATUSES.includes(stored.status)&&!ACTIVE_STATUSES.includes(sub.status))return;
@@ -89,7 +116,7 @@ export default {
       const userId=obj.client_reference_id||obj.metadata?.supabase_user_id;
       const subscriptionId=event.type==="checkout.session.completed"?obj.subscription:obj.id;
       // En cas d'échec, la réponse d'erreur fait renvoyer l'évènement par Stripe : rien n'est supposé actif.
-      if(userId&&subscriptionId)await syncSubscription(env,userId,subscriptionId,obj.customer);
+      if(userId&&subscriptionId)await syncSubscription(env,userId,subscriptionId,obj.customer,["checkout.session.completed","customer.subscription.created"].includes(event.type));
     }
     return json({received:true},200,env);
    }
@@ -97,18 +124,20 @@ export default {
     const user=await userFromRequest(request,env);
     if(testBlocked(env))throw new PublicError("L'abonnement n'est pas encore ouvert.",503);
     const payload=await request.json().catch(()=>({}));
-    const plan=payload.plan==="annual"?"annual":payload.plan==="monthly"||!payload.plan?"monthly":null;
-    if(!plan)throw new PublicError("Formule invalide. Choisis mensuel ou annuel.");
-    const priceId=plan==="annual"?env.STRIPE_PRICE_ANNUAL:env.STRIPE_PRICE_MONTHLY;
+    // Une ancienne page ouverte envoie « monthly » ou « annual » : on ne choisit jamais un engagement à sa place.
+    if(!Object.hasOwn(PLANS,payload.plan))throw new PublicError("Formule invalide. Recharge la page pour voir les formules.");
+    const priceId=env[PLANS[payload.plan]];
     if(!priceId)throw new PublicError("Cette formule n'est pas encore disponible.",503);
     const rows=await db(env,"user_subscriptions?select=stripe_customer_id,status&user_id=eq."+encodeURIComponent(user.id));
     const existing=rows?.[0];
     if(existing&&OPEN_STATUSES.includes(existing.status)){
       return json({error:"Un abonnement existe déjà sur ce compte. Utilise « Gérer mon abonnement » pour le modifier ou régler un paiement."},409,env);
     }
+    // L'engagement n'est vendu que si le portail sans résiliation est disponible.
+    if(payload.plan==="monthly_commit")await committedPortal(env);
     let customer=existing?.stripe_customer_id;
     if(!customer){const c=await stripe(env,"customers",{email:user.email,"metadata[supabase_user_id]":user.id});customer=c.id;}
-    const s=await stripe(env,"checkout/sessions",{mode:"subscription",customer, "line_items[0][price]":priceId,"line_items[0][quantity]":"1",success_url:withQuery(env.APP_URL,"payment","success"),cancel_url:withQuery(env.APP_URL,"payment","cancelled"),client_reference_id:user.id,"metadata[supabase_user_id]":user.id,"subscription_data[metadata][supabase_user_id]":user.id});
+    const s=await stripe(env,"checkout/sessions",{mode:"subscription",customer, "line_items[0][price]":priceId,"line_items[0][quantity]":"1",success_url:withQuery(env.APP_URL,"payment","success"),cancel_url:withQuery(env.APP_URL,"payment","cancelled"),client_reference_id:user.id,"metadata[supabase_user_id]":user.id,"subscription_data[metadata][supabase_user_id]":user.id,...(payload.plan==="monthly_commit"?{"custom_text[submit][message]":"Engagement de 12 mois : 5,99 € par mois, sans résiliation possible avant la fin."}:payload.plan==="annual_flex"?{"custom_text[submit][message]":"Un an d'accès, sans reconduction."}:{})});
     return json({url:s.url},200,env);
    }
    if(url.pathname==="/api/subscription"&&request.method==="POST"){
@@ -122,11 +151,34 @@ export default {
    }
    if(url.pathname==="/api/portal"&&request.method==="POST"){
     const user=await userFromRequest(request,env);
-    const rows=await db(env,"user_subscriptions?select=stripe_customer_id&user_id=eq."+encodeURIComponent(user.id));
-    const customer=rows?.[0]?.stripe_customer_id;
+    const rows=await db(env,"user_subscriptions?select=stripe_customer_id,stripe_subscription_id,status&user_id=eq."+encodeURIComponent(user.id));
+    const row=rows?.[0],customer=row?.stripe_customer_id;
     if(!customer)throw new PublicError("Aucun abonnement Stripe associé à ce compte.",404);
-    const p=await stripe(env,"billing_portal/sessions",{customer,return_url:env.APP_URL});
+    const options={customer,return_url:env.APP_URL};
+    // En cas de doute sur l'engagement (lecture impossible), la requête échoue au lieu d'ouvrir la résiliation.
+    if(row.stripe_subscription_id&&OPEN_STATUSES.includes(row.status)&&underCommitment(env,await readSubscription(env,row.stripe_subscription_id)))options.configuration=await committedPortal(env);
+    const p=await stripe(env,"billing_portal/sessions",options);
     return json({url:p.url},200,env);
+   }
+   // Suppression du compte demandée par son propriétaire (exigée par les boutiques d'applications).
+   if(url.pathname==="/api/account/delete"&&request.method==="POST"){
+    const user=await userFromRequest(request,env);
+    if((await request.json().catch(()=>({}))).confirm!=="SUPPRIMER")throw new PublicError("Confirmation manquante.");
+    const id=encodeURIComponent(user.id);
+    const row=(await db(env,"user_subscriptions?select=stripe_subscription_id,status&user_id=eq."+id))?.[0];
+    if(row?.stripe_subscription_id&&OPEN_STATUSES.includes(row.status)){
+     const sub=await readSubscription(env,row.stripe_subscription_id);
+     // On ne supprime jamais un compte qui continuerait d'être débité.
+     if(OPEN_STATUSES.includes(sub.status)){
+      if(!sub.cancel_at_period_end||underCommitment(env,sub))throw new PublicError("Un abonnement est en cours. Résilie-le d'abord avec « Gérer mon abonnement », ou écris-nous si tu as un engagement.",409);
+      const r=await fetch("https://api.stripe.com/v1/subscriptions/"+encodeURIComponent(row.stripe_subscription_id),{method:"DELETE",headers:{Authorization:"Bearer "+env.STRIPE_SECRET_KEY}});
+      if(!r.ok)throw new Error("Arrêt de l'abonnement impossible (HTTP "+r.status+").");
+     }
+    }
+    for(const table of ["beta_feedback","ai_message_usage","user_progress","user_subscriptions"])await db(env,table+"?user_id=eq."+id,{method:"DELETE"});
+    const gone=await fetch(env.SUPABASE_URL+"/auth/v1/admin/users/"+id,{method:"DELETE",headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,Authorization:"Bearer "+env.SUPABASE_SERVICE_ROLE_KEY}});
+    if(!gone.ok)throw new Error("Suppression du compte impossible (HTTP "+gone.status+").");
+    return json({deleted:true},200,env);
    }
    if(url.pathname==="/api/feedback"&&request.method==="POST"){
     const user=await userFromRequest(request,env),data=await request.json().catch(()=>({}));

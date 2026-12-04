@@ -146,4 +146,39 @@ adv-poly-multiplicite | Polinomi — Avanzato · Molteplicità di una radice | P
 adv-systeme-parametre | Sistemi lineari — Avanzato · Discussione al variare di un parametro | Discutere al variare di $m\in\mathbb R$: $\begin{cases}mx+y+z=1\\x+my+z=1\\x+y+mz=1\end{cases}$.
 adv-proba-bayes | Probabilità — Avanzato · Due test positivi | Una malattia colpisce l'1 % di una popolazione. Un test è positivo nel 99 % dei malati e nel 5 % dei non malati. Calcolare la probabilità di essere malati dopo un test positivo, poi dopo due positivi, supponendo i due risultati indipendenti condizionatamente allo stato della persona.
 adv-edo-second-membre | Equazioni differenziali — Avanzato · Equazione non omogenea | Risolvere $y'-2y=e^x$ su $\mathbb R$ con $y(0)=0$.
+x-basis-4 |  | Nella base $B=\big((1,2),(3,1)\big)$ di $\mathbb R^2$, determinare le coordinate di $v=(7,4)$.
+x-basis-5 |  | Indicare una base e la dimensione di $H=\{(x,y,z)\in\mathbb R^3\mid x+2y-z=0\}$.
+x-basis-6 |  | Mostrare che $\big(1,\,X-1,\,(X-1)^2\big)$ è una base di $\mathbb R_2[X]$ e indicare le coordinate di $X^2$.
+x-term-sequences-4 |  | $(u_n)$ è aritmetica con $u_0=3$ e ragione $4$. Calcolare $u_{10}$ e poi $u_0+u_1+\dots+u_{10}$.
+x-term-sequences-5 |  | $(u_n)$ è geometrica con $u_0=2$ e ragione $3$. Calcolare $S=u_0+u_1+\dots+u_5$.
+x-term-sequences-6 |  | Determinare il limite di $u_n=\dfrac{3n^2+1}{n^2+n}$ per $n\geq1$.
+x-term-functions-4 |  | Derivare $f(x)=(2x+1)e^{x}$ su $\mathbb R$.
+x-term-functions-5 |  | Studiare la monotonia di $f(x)=xe^{-x}$ e indicarne il massimo.
+x-term-functions-6 |  | Risolvere $\ln x+\ln(x-2)=\ln 3$.
+x-term-probability-4 |  | Un'urna contiene $3$ palline rosse e $2$ nere. Si estraggono due palline con reimmissione. Qual è la probabilità di ottenerne due rosse?
+x-term-probability-5 |  | $X$ segue la distribuzione binomiale $\mathcal B(4,\,1/2)$. Calcolare $P(X\geq1)$.
+x-term-probability-6 |  | Si lancia un dado equilibrato. Si vincono $6$ € se esce $6$, altrimenti si perde $1$ €. Calcolare il valore atteso del guadagno.
+x-term-complex-4 |  | Sia $z=3+2i$. Calcolare $z\,\overline z$.
+x-term-complex-5 |  | Risolvere in $\mathbb C$: $z^2+2z+5=0$.
+x-term-complex-6 |  | Scrivere $\dfrac{1+2i}{1-i}$ in forma algebrica.
+x-term-vectors-4 |  | Con $A(1,0,2)$ e $B(3,1,5)$, calcolare $\overrightarrow{AB}$ e poi la distanza $AB$.
+x-term-vectors-5 |  | La retta $d$ passa per $A(1,2,-1)$ e ha vettore direttore $u(2,0,3)$. Il punto $M(5,2,5)$ appartiene a $d$?
+x-term-vectors-6 |  | Determinare l'intersezione della retta $x=t,\ y=1+t,\ z=2-t$ con il piano $x+y+z=6$.
+x-term-equations-4 |  | Risolvere $x^2-4x-12=0$.
+x-term-equations-5 |  | Risolvere $x^4-5x^2+4=0$.
+x-term-equations-6 |  | Risolvere $2x^2+3x-2>0$.
+x-complex-5 |  | Calcolare il modulo di $\dfrac{3+4i}{5i}$.
+x-complex-6 |  | Scrivere $z=-2+2i$ in forma esponenziale.
+x-polynomials-5 |  | Eseguire la divisione euclidea di $X^3+2X-1$ per $X-1$.
+x-polynomials-6 |  | Scomporre $P(X)=X^3-7X+6$.
+x-linear-systems-5 |  | Risolvere $\begin{cases}3x+2y=12\\x-y=-1\end{cases}$.
+x-linear-systems-6 |  | Risolvere $\begin{cases}x+y+z=6\\2x-y+z=3\\x+2y-z=2\end{cases}$.
+x-probability-5 |  | $P(A)=0{,}5$, $P(B)=0{,}4$ e $P(A\cap B)=0{,}2$. Calcolare $P(A\cup B)$. $A$ e $B$ sono indipendenti?
+x-probability-6 |  | Si lancia tre volte una moneta equilibrata. Qual è la probabilità di ottenere esattamente due teste?
+x-differential-equations-5 |  | Risolvere $y'+2y=0$ con $y(0)=3$.
+x-differential-equations-6 |  | Risolvere $y'=2y+4$ con $y(0)=1$.
+x-eigenvalues-6 |  | Indicare gli autovalori e gli autovettori di $A=\begin{pmatrix}4&0\\0&-1\end{pmatrix}$.
+x-eigenvalues-7 |  | Il vettore $v=(1,1)$ è un autovettore di $A=\begin{pmatrix}2&1\\1&2\end{pmatrix}$?
+x-integrals-8 |  | Calcolare $\displaystyle\int_1^{e}\frac{dx}{x}$.
+x-integrals-9 |  | Calcolare $\displaystyle\int_0^{\pi/2}\cos x\,\sin x\,dx$.
 `;

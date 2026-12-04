@@ -268,7 +268,7 @@ function renderCourses(){
  $$("#courseList [data-topic]").forEach(b=>b.onclick=()=>openTopic(b.dataset.topic));
  if(activeTopic&&filtered.some(t=>t.id===activeTopic)){detail.hidden=false;renderTopic(activeTopic);}else{activeTopic=null;detail.hidden=true;detail.innerHTML="";}
 }
-function openTopic(id){activeTopic=id;renderCourses();animateContent($("#courseDetail"))}
+function openTopic(id){activeTopic=id;window.MathEvoCoursePages?.reset(id);renderCourses();animateContent($("#courseDetail"))}
 function renderTopic(id){
  const t=topic(id);if(!t)return;
  const adaptiveStatus=adaptiveOn()?ADAPT.estimate(state.adaptive,id):null;
@@ -308,13 +308,14 @@ function renderTopic(id){
  (Array.isArray(t.lessonSections)?prerequisiteMarkup+'<div class="lesson-reading-note">Cours structuré · Suis les idées dans l’ordre</div>'+keyFacts+lessonMarkup+otherTheorems+videoBlock+exampleBlock+counterBlock+lessonMethods+lessonErrors:
  '<div class="course-roadmap"><div class="course-roadmap-head"><span>PARCOURS DU CHAPITRE</span><small>'+outline.length+' étapes</small></div><div class="course-outline">'+outlineMarkup+'</div></div>'+prerequisiteMarkup+'<h3 id="course-definitions">01 · Définitions essentielles</h3>'+(t.definitions||[]).map(d=>'<div class="definition"><b>'+esc(d[0])+'</b><div class="definition-content">'+richText(d[1])+'</div></div>').join("")+'<h3 id="course-properties">02 · Propriétés à connaître</h3><ul class="property-list">'+(t.properties||[]).map(p=>'<li>'+richText(p)+'</li>').join("")+'</ul>'+(theorems?'<h3 id="course-theorems">03 · Théorèmes et démonstrations</h3>'+theorems:'')+'<h3 id="course-example">'+(theorems?"04":"03")+' · Exemple détaillé</h3><div class="example-box">'+richText(t.example||"Exemple à compléter.")+'</div>'+(methods?'<h3 id="course-methods">Méthodes à maîtriser</h3><ul class="property-list">'+methods+'</ul>':'')+(errors?'<h3>Erreurs classiques à éviter</h3><ul class="common-errors">'+errors+'</ul>':'')+videoBlock)+'</div><div class="detail-actions"><button class="btn primary" id="topicExercise">S’entraîner sur cette notion →</button><button class="btn ghost" id="topicTutor">Demander un indice au tuteur IA</button><button class="btn ghost" id="topicReview">Ajouter aux révisions</button>'+(visual?'<button class="btn ghost" id="topicVisual">Explorer visuellement →</button>':'')+(SKILLS.has(id)?'<button class="btn secondary" id="topicDiagnose">Diagnostiquer mes difficultés</button>':'')+'</div><div id="courseSkill" class="skill-host" hidden></div>';
  if($("#topicDiagnose"))$("#topicDiagnose").onclick=()=>skillsUI.diagnose($("#courseSkill"),id);
- $("#courseBackList").onclick=()=>{activeTopic=null;renderCourses();animateContent($("#courseList"));window.scrollTo({top:0,behavior:window.MathEvoPrefs.scrollBehavior()})};
+ $("#courseBackList").onclick=()=>{window.MathEvoCoursePages?.reset(id);activeTopic=null;renderCourses();animateContent($("#courseList"));window.scrollTo({top:0,behavior:window.MathEvoPrefs.scrollBehavior()})};
  $$("#courseDetail [data-course-anchor]").forEach(b=>b.onclick=()=>$("#"+b.dataset.courseAnchor)?.scrollIntoView({behavior:window.MathEvoPrefs.scrollBehavior(),block:"start"}));
  $$("#courseDetail [data-prerequisite]").forEach(b=>b.onclick=()=>openTopic(b.dataset.prerequisite));
  $("#topicExercise").onclick=()=>{if(linkedExercise){go("exercises");openExercise(linkedExercise.id)}else toast("Aucun exercice n’est encore associé à cette notion.")};
  $("#topicTutor").onclick=()=>openTutorWithContext("Je travaille la notion « "+t.title+" ».\n\n"+t.summary+"\n\nAide-moi à comprendre la méthode avec un indice progressif, sans donner directement la solution.",{type:"course",topic:t.title,level,summary:t.summary});
  $("#topicReview").onclick=()=>scheduleReview(id,1);
  if(visual)$("#topicVisual").onclick=()=>{LAB.openExperience(visual,()=>go("visuals"))};
+ window.MathEvoCoursePages?.paginate($("#courseDetail"),id);
  typeset($("#courseDetail"));
 }
 function exerciseLevelOf(e){const t=topic(e.topic);const raw=t?.level==="Prépa"?"Prépa":(e.level||courseLevelOf(t||{}));return raw==="Lycée"?"Terminale":raw;}
@@ -560,6 +561,10 @@ function fallbackReviewCard(t){
  return {topic:t.id,front:t.title,back:t.definitions?.[0]?.[1]||t.summary||"Revois les idées essentielles de ce chapitre."};
 }
 function reviewTopics(){return TOPICS.filter(t=>(!activeReviewCategory||t.category===activeReviewCategory)&&(!activeReviewLevel||courseLevelOf(t)===activeReviewLevel));}
+function automatismPool(ids){
+ const short=window.MathEvoPrefs.get().language==="fr"?(window.AUTOMATISMES||[]).filter(q=>ids.has(q.topic)):[];
+ return short.length?short:EXERCISES.filter(e=>ids.has(e.topic)&&e.difficulty!=="Avancé");
+}
 function reviewLevelOptions(){return [{name:"Terminale",desc:"Lycée · Spécialité mathématiques",icon:"🎓"},{name:"L1",desc:"Université · Première année de licence",icon:"∑"},{name:"L2",desc:"Université · Deuxième année de licence",icon:"∂"},{name:"Approfondissement",desc:"Notions de niveau prépa et prolongements",icon:"↗"}].filter(l=>TOPICS.some(t=>t.category===activeReviewCategory&&courseLevelOf(t)===l.name));}
 function renderReviewStart(){
  activeReviewMode=null;reviewQueue=[];reviewIndex=0;reviewFlipped=false;
@@ -579,7 +584,7 @@ function renderReviewStart(){
  }
  const ids=new Set(reviewTopics().map(t=>t.id));
  const cardCount=FLASHCARDS.filter(c=>ids.has(c.topic)).length;
- const exerciseCount=EXERCISES.filter(e=>ids.has(e.topic)&&e.difficulty!=="Avancé").length;
+ const exerciseCount=automatismPool(ids).length;
  $("#reviewModeList").innerHTML=
   '<button type="button" class="course-theme-card review-mode-card" data-review-mode="automatismes"><span class="course-theme-symbol">⚡</span><span><b>Automatismes</b><small>Questions courtes, calculs et réflexes à acquérir. Réponds sans aide, puis vérifie.</small></span><i>'+exerciseCount+' questions →</i></button>'+
   '<button type="button" class="course-theme-card review-mode-card" data-review-mode="memorisation"><span class="course-theme-symbol">⟳</span><span><b>Mémorisation</b><small>Définitions, propriétés et résultats à retrouver de mémoire avec répétition espacée.</small></span><i>'+cardCount+' cartes →</i></button>';
@@ -612,8 +617,10 @@ function startReview(){
 }
 function startAutomatismReview(){
  const ids=new Set(reviewTopics().map(t=>t.id));
- const pool=EXERCISES.filter(e=>ids.has(e.topic)&&e.difficulty!=="Avancé");
- reviewQueue=pool.slice().sort((a,b)=>({Facile:0,"Intermédiaire":1}[a.difficulty]??2)-({Facile:0,"Intermédiaire":1}[b.difficulty]??2)).slice(0,15).map(exercise=>({exercise,topic:exercise.topic}));
+ const pool=automatismPool(ids);
+ // Questions courtes : tirage au sort à chaque séance. Exercices : du plus simple au plus difficile.
+ const rank=e=>e.difficulty?({Facile:0,"Intermédiaire":1}[e.difficulty]??2):Math.random();
+ reviewQueue=pool.map(exercise=>[rank(exercise),exercise]).sort((a,b)=>a[0]-b[0]).slice(0,15).map(([,exercise])=>({exercise,topic:exercise.topic}));
  reviewIndex=0;reviewFlipped=false;
  if(!reviewQueue.length){toast("Aucune question d’automatisme disponible à ce niveau.");renderReviewStart();return;}
  renderAutomatismCard();
@@ -622,7 +629,7 @@ function renderAutomatismCard(){
  const entry=reviewQueue[reviewIndex];
  if(!entry){state.sessions++;save();toast("Séance d’automatismes terminée.");renderReviewStart();return;}
  const e=entry.exercise,t=topic(entry.topic);
- $("#reviewCard").innerHTML='<div class="review-counter">AUTOMATISMES · QUESTION '+(reviewIndex+1)+' / '+reviewQueue.length+' · '+esc(t?.title||"")+'</div><div class="question-box">'+exerciseRichText(e.question)+'</div><button class="btn primary" id="showAutoAnswer">Afficher la correction</button><div class="solution-box review-auto-solution" id="autoAnswer" hidden><div class="solution-heading"><span>✓</span><div><b>Correction</b><small>Solution détaillée</small></div></div><div class="solution-content">'+exerciseRichText(e.answer||"Correction à compléter.")+'</div></div><p class="subtle center" id="autoPrompt">Cherche la réponse mentalement ou sur une feuille avant de révéler la correction.</p><div class="review-rating" id="autoRating" hidden><button data-quality="1">À retravailler</button><button data-quality="2">Presque acquis</button><button data-quality="3">Acquis</button></div>';
+ $("#reviewCard").innerHTML='<div class="review-counter">AUTOMATISMES · QUESTION '+(reviewIndex+1)+' / '+reviewQueue.length+' · '+esc(t?.title||"")+'</div><div class="question-box">'+exerciseRichText(e.question)+'</div><button class="btn primary" id="showAutoAnswer">Afficher la correction</button><div class="solution-box review-auto-solution" id="autoAnswer" hidden><div class="solution-heading"><span>✓</span><div><b>Correction</b><small>'+(e.difficulty?"Solution détaillée":"Réponse")+'</small></div></div><div class="solution-content">'+exerciseRichText(e.answer||"Correction à compléter.")+'</div></div><p class="subtle center" id="autoPrompt">Cherche la réponse mentalement ou sur une feuille avant de révéler la correction.</p><div class="review-rating" id="autoRating" hidden><button data-quality="1">À retravailler</button><button data-quality="2">Presque acquis</button><button data-quality="3">Acquis</button></div>';
  $("#showAutoAnswer").onclick=()=>{$("#autoAnswer").hidden=false;$("#autoRating").hidden=false;$("#showAutoAnswer").hidden=true;$("#autoPrompt").textContent="Évalue honnêtement ta maîtrise pour adapter les prochaines révisions.";typeset($("#reviewCard"));};
  $$("#reviewCard [data-quality]").forEach(b=>b.onclick=()=>{const quality=+b.dataset.quality;recordEvidence({topic:entry.topic,itemId:"auto:"+e.id,score:(quality-1)/2,source:"recall"});state.reviewCount++;reviewIndex++;save();renderAutomatismCard();});
  typeset($("#reviewCard"));

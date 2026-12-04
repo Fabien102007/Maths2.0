@@ -62,8 +62,8 @@ test("fraude : faux webhook, envoi sans signature ou sans compte", async () => {
 
 test("fraude : le navigateur ne choisit ni le prix ni le statut", async () => {
   const w = await world();
-  await w.call("/api/checkout", { token: "u1", body: { plan: "monthly", price: "price_gratuit", amount: 0, status: "active", "line_items[0][price]": "price_gratuit" } });
-  assert.equal(w.sent.at(-1).body["line_items[0][price]"], "price_m");
+  await w.call("/api/checkout", { token: "u1", body: { plan: "annual_commit", price: "price_gratuit", amount: 0, status: "active", "line_items[0][price]": "price_gratuit" } });
+  assert.equal(w.sent.at(-1).body["line_items[0][price]"], "price_a");
   assert.equal(await w.premium(), false);
 });
 
@@ -99,7 +99,7 @@ test("mode test : une carte de test ne donne rien sans autorisation explicite", 
     const w = await world({ sub_1: subscription() });
     await w.hook("checkout.session.completed", completed);
     assert.equal(await w.premium(), false);
-    assert.equal((await w.call("/api/checkout", { token: "u1", body: { plan: "monthly" } })).status, 503);
+    assert.equal((await w.call("/api/checkout", { token: "u1", body: { plan: "annual_commit" } })).status, 503);
     assert.equal(w.sent.length, 0);
     env.ALLOW_TEST_MODE = "true";
     assert.equal(await w.premium(), true);

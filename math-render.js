@@ -24,7 +24,7 @@ function mathifyTextNodes(root){
  const nodes=[];
  while(walker.nextNode()){
   const n=walker.currentNode,p=n.parentElement;
-  if(!p||p.closest("mjx-container,script,style,textarea,pre,code,input,option,.course-back,.exercise-back"))continue;
+  if(!p||p.closest("mjx-container,script,style,textarea,pre,code,input,option,.course-back,.exercise-back,.plan-btn,.course-page-foot"))continue;
   nodes.push(n);
  }
  const delimiters=/(\$\$[\s\S]*?\$\$|\$[^$\n]+\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\])/g;
