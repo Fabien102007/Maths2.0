@@ -34,14 +34,36 @@ class PublicError extends Error{constructor(message,status=400){super(message);t
 // Une origine ne contient pas de chemin ; sans configuration, aucune origine n'est autorisée.
 const allowedOrigin=env=>{try{return new URL(env.ALLOWED_ORIGIN||env.APP_URL).origin}catch{return "null"}};
 const cors=(env)=>({"Access-Control-Allow-Origin":allowedOrigin(env),"Access-Control-Allow-Headers":"Authorization,Content-Type,Stripe-Signature,X-Tutor-Internal-Secret","Access-Control-Allow-Methods":"GET,POST,OPTIONS","Vary":"Origin"});
-const json=(data,status=200,env={})=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json",...cors(env)}});
+const json=(data,status=200,env={})=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff",...cors(env)}});
 const withQuery=(address,key,value)=>{const url=new URL(address);url.searchParams.set(key,value);return url.toString();};
+// Plafonds de taille : les corps légitimes sont petits (évènement Stripe compris).
+const MAX_BODY=16*1024,MAX_WEBHOOK_BODY=1024*1024;
+async function readText(request,max){
+ if(Number(request.headers.get("Content-Length")||0)>max)throw new PublicError("Requête trop volumineuse.",413);
+ const text=await request.text();
+ if(text.length>max)throw new PublicError("Requête trop volumineuse.",413);
+ return text;
+}
+async function readJson(request){
+ const text=await readText(request,MAX_BODY);
+ try{const data=JSON.parse(text);return data&&typeof data==="object"?data:{};}catch{return {};}
+}
+// Limitation de débit par compte, au mieux : le compteur est propre à chaque instance du Worker.
+const WINDOW_MS=10*60*1000,hits=new Map();
+function rateLimit(key,max){
+ const now=Date.now(),recent=(hits.get(key)||[]).filter(t=>now-t<WINDOW_MS);
+ if(recent.length>=max){hits.set(key,recent);throw new PublicError("Trop de requêtes. Réessaie dans quelques minutes.",429);}
+ recent.push(now);hits.set(key,recent);
+ if(hits.size>5000)for(const [k,v] of hits)if(now-v[v.length-1]>WINDOW_MS)hits.delete(k);
+}
 async function userFromRequest(request,env){
  const token=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
  if(!token)throw new PublicError("Authentification requise.",401);
  const r=await fetch(env.SUPABASE_URL+"/auth/v1/user",{headers:{apikey:env.SUPABASE_ANON_KEY,Authorization:"Bearer "+token}});
  if(!r.ok)throw new PublicError("Session invalide ou expirée.",401);
- return await r.json();
+ const user=await r.json();
+ if(!user?.id)throw new PublicError("Session invalide ou expirée.",401);
+ return user;
 }
 async function db(env,path,options={}){
  const r=await fetch(env.SUPABASE_URL+"/rest/v1/"+path,{...options,headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,Authorization:"Bearer "+env.SUPABASE_SERVICE_ROLE_KEY,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates,return=representation",...(options.headers||{})}});
@@ -115,7 +137,7 @@ async function verifyStripe(request,secret,body){
  const parts=sig.split(",").map(x=>x.trim().split("="));
  const timestamp=parts.find(([key])=>key==="t")?.[1];
  const signatures=parts.filter(([key])=>key==="v1").map(([,value])=>value);
- if(!timestamp||!signatures.length||!secret)return false;
+ if(!timestamp||!/^\d+$/.test(timestamp)||!signatures.length||!secret)return false;
  if(Math.abs(Date.now()/1000-Number(timestamp))>300)return false;
  const encoder=new TextEncoder(),key=await crypto.subtle.importKey("raw",encoder.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
  const digest=await crypto.subtle.sign("HMAC",key,encoder.encode(timestamp+"."+body));
@@ -129,7 +151,7 @@ export default {
   const url=new URL(request.url);
   try{
    if(url.pathname==="/api/stripe-webhook"&&request.method==="POST"){
-    const body=await request.text();
+    const body=await readText(request,MAX_WEBHOOK_BODY);
     if(!await verifyStripe(request,env.STRIPE_WEBHOOK_SECRET,body))return json({error:"Signature webhook invalide."},400,env);
     const event=JSON.parse(body),obj=event.data.object;
     if(["checkout.session.completed","customer.subscription.created","customer.subscription.updated","customer.subscription.deleted","customer.subscription.paused","customer.subscription.resumed"].includes(event.type)){
@@ -142,8 +164,9 @@ export default {
    }
    if(url.pathname==="/api/checkout"&&request.method==="POST"){
     const user=await userFromRequest(request,env);
+    rateLimit("checkout:"+user.id,5);
     if(testBlocked(env))throw new PublicError("L'abonnement n'est pas encore ouvert.",503);
-    const payload=await request.json().catch(()=>({}));
+    const payload=await readJson(request);
     // Une ancienne page ouverte envoie « monthly » ou « annual » : on ne choisit jamais un engagement à sa place.
     if(!Object.hasOwn(PLANS,payload.plan))throw new PublicError("Formule invalide. Recharge la page pour voir les formules.");
     const plan=payload.plan,priceId=env[PLANS[plan]];
@@ -182,11 +205,12 @@ export default {
    }
    if(url.pathname==="/api/portal"&&request.method==="POST"){
     const user=await userFromRequest(request,env);
+    rateLimit("portal:"+user.id,10);
     const rows=await db(env,"user_subscriptions?select=stripe_customer_id,stripe_subscription_id,status,price_id&user_id=eq."+encodeURIComponent(user.id));
     const row=rows?.[0],customer=row?.stripe_customer_id;
     if(!customer||!await customerExists(env,customer))throw new PublicError("Aucun abonnement Stripe associé à ce compte.",404);
     const base={customer,return_url:env.APP_URL},subscriptionId=row.stripe_subscription_id;
-    const wantsCancel=(await request.json().catch(()=>null))?.flow==="cancel"&&!!subscriptionId;
+    const wantsCancel=(await readJson(request)).flow==="cancel"&&!!subscriptionId;
     // En cas de doute sur l'engagement (lecture impossible), la requête échoue au lieu d'ouvrir la résiliation.
     const committed=!!subscriptionId&&OPEN_STATUSES.includes(row.status)&&!!env.STRIPE_PRICE_MONTHLY&&row.price_id===env.STRIPE_PRICE_MONTHLY&&underCommitment(env,await readSubscription(env,subscriptionId));
     if(committed){
@@ -204,7 +228,8 @@ export default {
    // Suppression du compte demandée par son propriétaire (exigée par les boutiques d'applications).
    if(url.pathname==="/api/account/delete"&&request.method==="POST"){
     const user=await userFromRequest(request,env);
-    if((await request.json().catch(()=>({}))).confirm!=="SUPPRIMER")throw new PublicError("Confirmation manquante.");
+    rateLimit("delete:"+user.id,3);
+    if((await readJson(request)).confirm!=="SUPPRIMER")throw new PublicError("Confirmation manquante.");
     const id=encodeURIComponent(user.id);
     const row=(await db(env,"user_subscriptions?select=stripe_subscription_id,status&user_id=eq."+id))?.[0];
     if(row?.stripe_subscription_id&&OPEN_STATUSES.includes(row.status)){
@@ -222,7 +247,9 @@ export default {
     return json({deleted:true},200,env);
    }
    if(url.pathname==="/api/feedback"&&request.method==="POST"){
-    const user=await userFromRequest(request,env),data=await request.json().catch(()=>({}));
+    const user=await userFromRequest(request,env);
+    rateLimit("feedback:"+user.id,5);
+    const data=await readJson(request);
     if(!["bug","cours","exercice","visualisation","idee","autre"].includes(data.category)||typeof data.message!=="string"||data.message.trim().length<5||data.message.length>4000)throw new PublicError("Retour incomplet ou invalide.");
     await db(env,"beta_feedback",{method:"POST",body:JSON.stringify({user_id:user.id,category:data.category,rating:Math.min(5,Math.max(1,Number(data.rating)||3)),message:data.message.trim()})});
     return json({ok:true},200,env);
@@ -231,7 +258,7 @@ export default {
    const quota=url.pathname.match(/^\/api\/ai-quota\/(reserve|release|status)$/);
    if(quota&&request.method==="POST"){
     if(!env.TUTOR_INTERNAL_SECRET||!sameText(request.headers.get("X-Tutor-Internal-Secret")||"",env.TUTOR_INTERNAL_SECRET))return json({error:"Accès interne refusé."},403,env);
-    const userId=(await request.json().catch(()=>({}))).user_id;
+    const userId=(await readJson(request)).user_id;
     if(typeof userId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId))return json({error:"Identifiant utilisateur invalide."},400,env);
     if(quota[1]==="status"){
      const used=Number((await db(env,"ai_message_usage?select=messages_used&user_id=eq."+encodeURIComponent(userId)))?.[0]?.messages_used??0);

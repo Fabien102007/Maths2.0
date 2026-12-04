@@ -11,7 +11,7 @@ const later = () => Math.floor(Date.now() / 1000) + 30 * 86400;
 const subscription = (over = {}) => ({ id: "sub_1", status: "active", customer: "cus_1", metadata: { supabase_user_id: "u1" }, current_period_end: later(), items: { data: [{ price: { id: "price_m" } }] }, ...over });
 
 async function world(subs = {}, stripeState = {}) {
-  const worker = (await import("data:text/javascript," + encodeURIComponent(source))).default;
+  const worker = (await import("data:text/javascript," + encodeURIComponent(source + "\n//" + Math.random()))).default;
   const rows = new Map(), sent = [];
   const reply = (data, status = 200) => new Response(JSON.stringify(data), { status });
   const fake = async (url, init = {}) => {

@@ -11,7 +11,7 @@ const now = () => Math.floor(Date.now() / 1000);
 const subscription = (price, over = {}) => ({ id: "sub_1", status: "active", customer: "cus_1", metadata: { supabase_user_id: "u1" }, start_date: now(), cancel_at_period_end: false, current_period_end: now() + 86400 * 30, items: { data: [{ price: { id: price } }] }, ...over });
 
 async function world({ sub, row, portals = [] } = {}) {
-  const worker = (await import("data:text/javascript," + encodeURIComponent(source) + "//" + Math.random())).default;
+  const worker = (await import("data:text/javascript," + encodeURIComponent(source + "\n//" + Math.random()))).default;
   const calls = [];
   const reply = (data, status = 200) => new Response(JSON.stringify(data), { status });
   const fake = async (url, init = {}) => {
@@ -109,4 +109,13 @@ test("suppression de compte : confirmation exigée, jamais pendant un abonnement
     "DELETE /rest/v1/beta_feedback", "DELETE /rest/v1/ai_message_usage", "DELETE /rest/v1/user_progress", "DELETE /rest/v1/user_subscriptions",
     "DELETE /auth/v1/admin/users/u1"
   ]);
+});
+
+test("protections : requêtes trop grosses et rafales refusées", async () => {
+  const big = await world();
+  assert.equal((await big.call("/api/checkout", { plan: "monthly_flex", note: "x".repeat(20000) })).status, 413);
+  const w = await world();
+  const statuses = [];
+  for (let i = 0; i < 7; i++) statuses.push((await w.call("/api/checkout", { plan: "monthly_flex" })).status);
+  assert.deepEqual(statuses.slice(-2), [429, 429]);
 });

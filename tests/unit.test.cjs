@@ -69,7 +69,7 @@ test("synchronisation : au moindre doute, conflit", () => {
 
 /* ---- Worker de paiement ---- */
 const env = { SUPABASE_URL: "https://sb.test", SUPABASE_ANON_KEY: "anon-test", SUPABASE_SERVICE_ROLE_KEY: "service-test", STRIPE_SECRET_KEY: "cle-fictive", STRIPE_PRICE_MONTHLY: "price_m", STRIPE_PRICE_ANNUAL: "price_a", STRIPE_WEBHOOK_SECRET: "secret-fictif", APP_URL: "https://exemple.test/Maths2.0/app.html" };
-const loadWorker = async () => (await import("data:text/javascript;base64," + Buffer.from(fs.readFileSync(path.join(root, "backend/worker.js"))).toString("base64"))).default;
+const loadWorker = async () => (await import("data:text/javascript;base64," + Buffer.from(fs.readFileSync(path.join(root, "backend/worker.js"), "utf8") + "\n//" + Math.random()).toString("base64"))).default;
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status });
 
 async function call(request, { row = null, stripeStatus = "active", stripeFails = false, dbFails = false } = {}) {
